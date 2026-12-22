@@ -67,7 +67,6 @@ def manifest_text(version: str) -> str:
         "  - climate",
         "  - soil",
         "  - language",
-        "  - visualization",
         f"  - guid:{PLUGIN_ID}",
         "icon: icon_new.png",
         "",
