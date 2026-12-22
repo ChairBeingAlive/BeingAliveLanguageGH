@@ -10,6 +10,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using BeingAliveLanguage.BalCore;
+using Gsp;
 
 namespace BeingAliveLanguage
 {
@@ -647,7 +648,7 @@ namespace BeingAliveLanguage
     }
   }
 
-  public class BALsoilDiagramGeneral_2_OBSOLETE : GH_Component
+  public class BALsoilDiagramGeneral_2_OBSOLETE : GspComponent
   {
     public BALsoilDiagramGeneral_2_OBSOLETE()
       : base("General Soil Separates", "balsoilGeneral",
@@ -694,7 +695,7 @@ namespace BeingAliveLanguage
       //pManager.AddNumberParameter("debug", "debugNum", "debugging", GH_ParamAccess.item);
     }
 
-    protected override void SolveInstance(IGH_DataAccess DA)
+    protected override void Solve(IGH_DataAccess DA)
     {
       // get data
       var sBase = new SoilBase();

@@ -13,7 +13,7 @@ namespace BeingAliveLanguage {
 /// <summary>
 /// Base class to derive all organ components with similar procedure.
 /// </summary>
-public class BALorganBase : GH_Component {
+public abstract class BALorganBase : GH_Component {
   public BALorganBase(
       string name, string nickname, string description, string category, string subcategory)
       : base(name, nickname, description, "BAL", "04::organ") {}

@@ -3,6 +3,7 @@ using Grasshopper;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Data;
 using Grasshopper.Kernel.Types;
+using Gsp;
 using KdTree;
 using Rhino.Geometry;
 using System;
@@ -96,7 +97,7 @@ namespace BeingAliveLanguage {
   /// <summary>
   /// Initializes a new instance of the SoilMap3d class.
   /// </summary>
-  public class BALSoilMap3d : GH_Component {
+  public class BALSoilMap3d : GspComponent {
     public BALSoilMap3d()
         : base("SoilMap3d", "balSoilMap3d", "Build the 3D soil map for root drawing.", "BAL",
                "02::root") {}
@@ -129,7 +130,7 @@ namespace BeingAliveLanguage {
       // GH_ParamAccess.item);
     }
 
-    protected override void SolveInstance(IGH_DataAccess DA) {
+    protected override void Solve(IGH_DataAccess DA) {
 #region input handling
       var mPln = new Plane();
       DA.GetData("Surface Plane", ref mPln);

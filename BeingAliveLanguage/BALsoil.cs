@@ -2,6 +2,7 @@ using GH_IO.Serialization;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Data;
 using Grasshopper.Kernel.Types;
+using Gsp;
 using Rhino.Geometry;
 using System;
 using System.Collections.Generic;
@@ -182,7 +183,7 @@ public class BALsoilBase : GH_Component {
   }
 }
 
-public class BALsoilDiagramGeneral : GH_Component {
+public class BALsoilDiagramGeneral : GspComponent {
   public BALsoilDiagramGeneral()
       : base("General Soil Separates",
              "balsoilGeneral",
@@ -228,7 +229,7 @@ public class BALsoilDiagramGeneral : GH_Component {
                                GH_ParamAccess.list);
   }
 
-  protected override void SolveInstance(IGH_DataAccess DA) {
+  protected override void Solve(IGH_DataAccess DA) {
     // get data
     var sBase = new SoilBase();
     var sInfo = new SoilProperty();
@@ -300,7 +301,7 @@ public class BALsoilDiagramGeneral_RndControl : BALsoilDiagramGeneral {
     pManager[4].Optional = true;  // if no seed is provided, use random seeds
   }
 
-  protected override void SolveInstance(IGH_DataAccess DA) {
+  protected override void Solve(IGH_DataAccess DA) {
     // if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
     //{
     //   AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "The MacOS version component does not
@@ -350,7 +351,7 @@ public class BALsoilDiagramGeneral_RndControl : BALsoilDiagramGeneral {
   }
 }
 
-public class BALsoilDiagramUrban : GH_Component {
+public class BALsoilDiagramUrban : GspComponent {
   public BALsoilDiagramUrban()
       : base("Urban Soil",
              "balsoilUrban",
@@ -410,7 +411,7 @@ public class BALsoilDiagramUrban : GH_Component {
         "Non-offset Tri", "allT", "Collection of all polygons.", GH_ParamAccess.list);
   }
 
-  protected override void SolveInstance(IGH_DataAccess DA) {
+  protected override void Solve(IGH_DataAccess DA) {
     // get data
     SoilBase sBase = new SoilBase();
     double rSand = 0;

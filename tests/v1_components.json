@@ -1,0 +1,3273 @@
+{
+  "source": "BeingAliveLanguage 1.0.6 (Yak package), read in Rhino 8.34.26223.11001 on Windows on 2026-12-22",
+  "library_id": "43e47992-4a44-4951-9f57-30300cfe12a2",
+  "components": [
+    {
+      "guid": "dc1c6827-4e84-48f5-be11-a18e9f410291",
+      "class": "BALinfoExporter",
+      "name": "BAL_Info",
+      "nickname": "balInfo",
+      "category": "BAL",
+      "subcategory": "00::info",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "Info",
+          "nickname": "info",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "53411c7c-0833-49c8-ae71-b1948d2dcc6c",
+      "class": "BALsoilDiagramGeneral_OBSOLETE",
+      "name": "General Soil Content",
+      "nickname": "balsoilGeneral",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Sand Ratio",
+          "nickname": "rSand",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Silt Ratio",
+          "nickname": "rSilt",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Clay Ratio",
+          "nickname": "rClay",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Rocks",
+          "nickname": "R",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Sand Tri",
+          "nickname": "sandT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Silt Tri",
+          "nickname": "siltT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Clay Tri",
+          "nickname": "clayT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "All Tri",
+          "nickname": "allT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "8634cd28-f37e-4204-b60b-d36b16181d7b",
+      "class": "BALsoilDiagramGeneral_2_OBSOLETE",
+      "name": "General Soil Separates",
+      "nickname": "balsoilGeneral",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Rocks",
+          "nickname": "R",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "seed",
+          "nickname": "s",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "stage",
+          "nickname": "t",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Sand Triangle",
+          "nickname": "sandT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Silt Triangle",
+          "nickname": "siltT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Clay Triangle",
+          "nickname": "clayT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "All Triangle",
+          "nickname": "soilT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "9ffd9134-0d95-4e4d-859d-753df5b8dd4a",
+      "class": "BALsoilDiagramGeneral",
+      "name": "General Soil Separates",
+      "nickname": "balsoilGeneral",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "secondary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Rocks",
+          "nickname": "R",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "seed",
+          "nickname": "s",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Sand Triangle",
+          "nickname": "sandT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Silt Triangle",
+          "nickname": "siltT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Clay Triangle",
+          "nickname": "clayT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "All Triangle",
+          "nickname": "soilT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "cadf094b-a4a0-4dc3-b971-1d00612d99c3",
+      "class": "BALsoilDiagramGeneral_RndControl",
+      "name": "General Soil Separates (RndControl)",
+      "nickname": "balsoilGeneral_rndControl",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "secondary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Rocks",
+          "nickname": "R",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "seed",
+          "nickname": "s",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "stage",
+          "nickname": "t",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Sand Triangle",
+          "nickname": "sandT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Silt Triangle",
+          "nickname": "siltT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Clay Triangle",
+          "nickname": "clayT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "All Triangle",
+          "nickname": "soilT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "f12aedca-4fe1-4734-8e71-249c9d90cba1",
+      "class": "BALsoilAnalysis",
+      "name": "Soil Analysis",
+      "nickname": "balSoilAna",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Sand Ratio",
+          "nickname": "rSand",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Silt Ratio",
+          "nickname": "rSilt",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Clay Ratio",
+          "nickname": "rClay",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "140a327a-b36e-4d39-86c5-317d7c24e7fe",
+      "class": "BALsoilBase_OBSOLETE",
+      "name": "Soil Base",
+      "nickname": "balSoilBase",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "Boundary",
+          "nickname": "Bound",
+          "type": "Param_Rectangle",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Resolution",
+          "nickname": "res",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Base Grid",
+          "nickname": "soilT",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "27d616d0-c23c-4ae6-8108-ecbcb3d9125a",
+      "class": "BALsoilBase",
+      "name": "Soil Base",
+      "nickname": "balSoilBase",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Boundary",
+          "nickname": "Bound",
+          "type": "Param_Rectangle",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Resolution",
+          "nickname": "res",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "scale",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Base Grid",
+          "nickname": "soilT",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "31d4d750-45be-444c-9255-7f68e5aa05ac",
+      "class": "BALsoilCompaction",
+      "name": "Soil Compaction",
+      "nickname": "balSoilComp",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "tertiary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Triangle",
+          "nickname": "soilTri",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Soil Core",
+          "nickname": "soilCore",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Current Water ratio",
+          "nickname": "rCurWater",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Compact Area",
+          "nickname": "cpArea",
+          "type": "Param_Curve",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Compact Depth",
+          "nickname": "cpDepth",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Strength",
+          "nickname": "strength",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Core Compacted",
+          "nickname": "soilCoreCmpc",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Soil Current Water Compacted",
+          "nickname": "soilCWCmpc",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Soil Core Non-Compacted",
+          "nickname": "soilCoreNonCmpc",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Soil Current Water Non-Compacted",
+          "nickname": "soilCWNonCmpc",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Affected Boundary",
+          "nickname": "affectedBound",
+          "type": "Param_Curve",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "b781b9de-6953-4e8e-a71a-801592b99cbd",
+      "class": "BALsoilOrganicMatterInner",
+      "name": "Soil Interior Organic Matter",
+      "nickname": "balSoilOG_in",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "quarternary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Triangle",
+          "nickname": "soilT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Organic Matter Density",
+          "nickname": "dOrganics",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Organic Matter Inner",
+          "nickname": "OM-inner",
+          "type": "Param_Line",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Organic Matter Property",
+          "nickname": "OM-prop",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "fde1d789-19ea-41aa-8330-0176f4289d1e",
+      "class": "BALsoilOrganicMatterTopAlter",
+      "name": "Soil Surface Organic Matter (dependent version)",
+      "nickname": "balSoilOG_topDep",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "quarternary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Organic Matter Property",
+          "nickname": "OM-prop",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "numLayer",
+          "nickname": "numL",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Organic Matter Top",
+          "nickname": "soilOM-Top",
+          "type": "Param_Line",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "6be29c7a-7be9-4dbd-9202-61fc5201e79f",
+      "class": "BALsoilOrganicMatterTop",
+      "name": "Soil Surface Organic Matter (independent version)",
+      "nickname": "balSoilOG_topInd",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "quarternary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "numLayer",
+          "nickname": "numL",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Organic Matter Density",
+          "nickname": "dOrganics",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Organic Matter Top",
+          "nickname": "soilOM-Top",
+          "type": "Param_Line",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "320a54cc-ca9a-44a2-b313-2ba08035cb1c",
+      "class": "BALsoilWaterOffset",
+      "name": "Soil Water Visualization",
+      "nickname": "balSoilWaterVis",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "tertiary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Triangle",
+          "nickname": "soilT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Current Water ratio",
+          "nickname": "rCurWater",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Core",
+          "nickname": "soilCore",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Wilting Point",
+          "nickname": "soilWP",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Field Capacity",
+          "nickname": "soilFC",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Saturation",
+          "nickname": "soilST",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Current Water Content",
+          "nickname": "soilCW",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "f6d8797a-674f-442b-b1bf-606d18b5277a",
+      "class": "BALsoilWaterOffset_OBSOLETE",
+      "name": "Soil Water Visualization",
+      "nickname": "balSoilWaterVis",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Triangle",
+          "nickname": "soilT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Current Water ratio",
+          "nickname": "rCurWater",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Core Water Hatch Density",
+          "nickname": "dHatchCore",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Available Water Hatch Density",
+          "nickname": "dHatchAvail",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Core",
+          "nickname": "soilCore",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Wilting Point",
+          "nickname": "soilWP",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Field Capacity",
+          "nickname": "soilFC",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Current WaterLine",
+          "nickname": "soilCW",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Embedded Water Hatch",
+          "nickname": "waterEmbed",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Current Water Hatch",
+          "nickname": "waterCurrent",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "4f0a934c-dd27-447c-a67b-a478940c2d6e",
+      "class": "BALsoilDiagramUrban",
+      "name": "Urban Soil",
+      "nickname": "balsoilUrban",
+      "category": "BAL",
+      "subcategory": "01::soil",
+      "exposure": "secondary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Sand Ratio",
+          "nickname": "rSand",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Clay Ratio",
+          "nickname": "rClay",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Biochar Ratio",
+          "nickname": "rBiochar",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Stone Ratio",
+          "nickname": "rStone",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Relative Stone Size",
+          "nickname": "szStone",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Organic Matter Ratio",
+          "nickname": "rOM",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Seed",
+          "nickname": "s",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Offset Ratio",
+          "nickname": "rOff",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Sand Tri",
+          "nickname": "sandT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Clay Tri",
+          "nickname": "clayT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Biochar Tri",
+          "nickname": "biocharT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Stone Poly",
+          "nickname": "stonePoly",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Organic Matter",
+          "nickname": "OM",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Non-offset Tri",
+          "nickname": "allT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "3f18edbd-320a-49e8-b16f-6c19b5654301",
+      "class": "BALtreeRoot3d",
+      "name": "TreeRoot3D",
+      "nickname": "balTreeRoot3D",
+      "category": "BAL",
+      "subcategory": "02::Root",
+      "exposure": "quarternary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "TreeInfo",
+          "nickname": "tInfo",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "SoilMap3d",
+          "nickname": "sMap3d",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "ToggleExplorer",
+          "nickname": "tExp",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "GlobalScale",
+          "nickname": "gScale",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Root3dTap",
+          "nickname": "root3dT",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Root3dMaster",
+          "nickname": "root3dM",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Root3dExplorer",
+          "nickname": "root3dE",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Root3dDead",
+          "nickname": "root3dD",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "442fa58b-fd38-4403-a1eb-2d79987ec9b0",
+      "class": "BALRootOM",
+      "name": "Root_OrganicMatter",
+      "nickname": "balRootOM",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "secondary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "SoilMap",
+          "nickname": "sMap",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Root Geometry",
+          "nickname": "rG",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Disperse",
+          "nickname": "D",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Soil Triangle",
+          "nickname": "soilT",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "RootOM",
+          "nickname": "rOM",
+          "type": "Param_Line",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "8f8c6d2b-22f2-4511-a7c0-aa8cf2fda42c",
+      "class": "BALRootPlanar",
+      "name": "Root_Planar",
+      "nickname": "balRoot_P",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "secondary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "SoilMap",
+          "nickname": "sMap",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Anchor",
+          "nickname": "A",
+          "type": "Param_Point",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "S",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "P",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Division Num",
+          "nickname": "divN",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Env Attractor",
+          "nickname": "envA",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Env Repeller",
+          "nickname": "envR",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Env DetectionRange",
+          "nickname": "envD",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "EnvAffector Toggle",
+          "nickname": "envToggle",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "RootPlanar",
+          "nickname": "rootAll",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPlanarLevel-1",
+          "nickname": "rootLv1",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPlanarLevel-2",
+          "nickname": "rootLv2",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPlanarLevel-3",
+          "nickname": "rootLv3",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPlanarLevel-4",
+          "nickname": "rootLv4",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPlanarLevel-5",
+          "nickname": "rootLv5",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPlanarAbsorb",
+          "nickname": "rootAbsorb",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "8772b28f-5853-4460-9aa0-1b711b1b3662",
+      "class": "BALRootSectional",
+      "name": "Root_Sectional",
+      "nickname": "balRoot_S",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "secondary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "SoilMap",
+          "nickname": "sMap",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Anchor",
+          "nickname": "A",
+          "type": "Param_Point",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Steps",
+          "nickname": "S",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "BranchN",
+          "nickname": "n",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "seed",
+          "nickname": "s",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Env Attractor",
+          "nickname": "envA",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Env Repeller",
+          "nickname": "envR",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Env DetectionRange",
+          "nickname": "envD",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "EnvAffector Toggle",
+          "nickname": "envToggle",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "RootSec-Primary",
+          "nickname": "root-main",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootSec-Secondary",
+          "nickname": "root-rest",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "a0e63559-41e8-4353-b78e-510e3fceb577",
+      "class": "BALRootSec_OBSOLETE",
+      "name": "Root_Sectional",
+      "nickname": "balRoot_S",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "SoilMap",
+          "nickname": "sMap",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Anchor",
+          "nickname": "A",
+          "type": "Param_Point",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Radius",
+          "nickname": "R",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "RootSectional",
+          "nickname": "root",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "e2d1f590-4be8-4aad-812e-4bf682f786a4",
+      "class": "BALRootSectional_OBSOLETE",
+      "name": "Root_Sectional",
+      "nickname": "balRoot_S",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "SoilMap",
+          "nickname": "sMap",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Anchor",
+          "nickname": "A",
+          "type": "Param_Point",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Steps",
+          "nickname": "S",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "BranchN",
+          "nickname": "n",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "seed",
+          "nickname": "s",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Env Attractor",
+          "nickname": "envA",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Env Repeller",
+          "nickname": "envR",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Env DetectionRange",
+          "nickname": "envD",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "EnvAffector Toggle",
+          "nickname": "envToggle",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "RootSectional",
+          "nickname": "root",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "b17755a9-2101-49d3-8535-ec8f93a8ba01",
+      "class": "BALSoilMap2d",
+      "name": "SoilMap2d",
+      "nickname": "balSoilMap2d",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "P",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Soil Geometry",
+          "nickname": "soilGeo",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SoilMap2D",
+          "nickname": "sMap2D",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "84929d36-71bd-4c96-ae00-6f39b1025455",
+      "class": "BALSoilMap3d",
+      "name": "SoilMap3d",
+      "nickname": "balSoilMap3d",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Surface Plane",
+          "nickname": "surP",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Soil Volume",
+          "nickname": "soilVol",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Particle Number",
+          "nickname": "parN",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SoilMap3d",
+          "nickname": "sMap3d",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Map Points",
+          "nickname": "mapPt",
+          "type": "Param_Point",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "27c279e0-08c9-4110-ae40-81a59c9d9eb8",
+      "class": "BALtreeRoot2d",
+      "name": "TreeRoot2D",
+      "nickname": "balTreeRoot2D",
+      "category": "BAL",
+      "subcategory": "02::root",
+      "exposure": "quarternary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "TreeInfo",
+          "nickname": "tInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "SoilMap2D",
+          "nickname": "sMap2D",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "All Roots",
+          "nickname": "rootAll",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootMain",
+          "nickname": "rootM",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootNew",
+          "nickname": "rootN",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootDead",
+          "nickname": "rootD",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "31624b38-fb3c-4028-9b92-dfd654a8337f",
+      "class": "BALtreeInteraction",
+      "name": "Forest Interaction",
+      "nickname": "balForest",
+      "category": "BAL",
+      "subcategory": "03::plant",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "T -> Interaction",
+          "nickname": "tToInteract",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Interaction -> T",
+          "nickname": "tAfterInteract",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "73fc1cbd-f7b7-4b0c-ad39-cc88bbfdf385",
+      "class": "BALtreeEnergyCanopy",
+      "name": "Tree Energy Canopy",
+      "nickname": "balEnergyCanopy",
+      "category": "BAL",
+      "subcategory": "03::plant",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Trunk",
+          "nickname": "T",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": true
+        },
+        {
+          "name": "TrunkRadius",
+          "nickname": "T-r",
+          "type": "Param_Number",
+          "access": "tree",
+          "optional": true
+        },
+        {
+          "name": "Branch",
+          "nickname": "B",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "EnergyVolume",
+          "nickname": "E",
+          "type": "Param_Mesh",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "930148b1-014a-43aa-845c-fb0c711d6aa0",
+      "class": "BALtree2d",
+      "name": "Tree_2D",
+      "nickname": "balTree_2D",
+      "category": "BAL",
+      "subcategory": "03::plant",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "P",
+          "type": "Param_Plane",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Height",
+          "nickname": "H",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "TopBranchAngle",
+          "nickname": "tbAng",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "SideBranchAngle",
+          "nickname": "sbAng",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Trunk",
+          "nickname": "T",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "CanopyCurve",
+          "nickname": "CC",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "SideBranch",
+          "nickname": "SB",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "TopBranch",
+          "nickname": "TB",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "TreeInfo",
+          "nickname": "Tinfo",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "23af7e5d-7c82-48e6-9c7a-fb7d36e8451f",
+      "class": "BALtree3dComposer",
+      "name": "Tree_3D_Composer",
+      "nickname": "balTree_3dComposer",
+      "category": "BAL",
+      "subcategory": "03::plant",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "P",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "GlobalScale",
+          "nickname": "globalS",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "TrunkScale",
+          "nickname": "trunkS",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "SpreadAngleMain",
+          "nickname": "angMain",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "SpreadAngleTop",
+          "nickname": "angTop",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Seed",
+          "nickname": "seed",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "BranchRotation",
+          "nickname": "brRot",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "DuplicateNumber",
+          "nickname": "dupNum",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Id",
+          "nickname": "id",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Tree Objects",
+          "nickname": "Tree_Out",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "fb920ed6-7c50-466b-8645-04eb5658a7f1",
+      "class": "BALtree3dRenderer",
+      "name": "Tree_3D_Renderer",
+      "nickname": "balTree_3dRender",
+      "category": "BAL",
+      "subcategory": "03::plant",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Tree Objects",
+          "nickname": "Tree_In",
+          "type": "Param_GenericObject",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Id",
+          "nickname": "id",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Trunk",
+          "nickname": "T",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "SideBranch",
+          "nickname": "SB",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "TopBranch",
+          "nickname": "TB",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "TreeInfo",
+          "nickname": "Tinfo",
+          "type": "Param_GenericObject",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "36c5e013-321b-4064-b007-b17880644ce4",
+      "class": "BALtreeDrenou_OBSOLETE",
+      "name": "Tree_Drenou",
+      "nickname": "balTree_Drenou",
+      "category": "BAL",
+      "subcategory": "03::plant",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "P",
+          "type": "Param_Plane",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "GlobalScale",
+          "nickname": "globalS",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "TrunkScale",
+          "nickname": "trunkS",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "SpreadAngleMain",
+          "nickname": "angMain",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "SpreadAngleTop",
+          "nickname": "angTop",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Seed",
+          "nickname": "seed",
+          "type": "Param_Integer",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "BranchRotation",
+          "nickname": "brRot",
+          "type": "Param_Boolean",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "DuplicateNumber",
+          "nickname": "dupNum",
+          "type": "Param_Integer",
+          "access": "list",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Trunk",
+          "nickname": "T",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "SingleBranch",
+          "nickname": "SB",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "SplitBranch",
+          "nickname": "TB",
+          "type": "Param_Curve",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "TreeInfo",
+          "nickname": "Tinfo",
+          "type": "Param_GenericObject",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "41a466a0-a800-4dc3-9b2b-d26906d390c2",
+      "class": "BALorganBulb",
+      "name": "Organ_Bulb",
+      "nickname": "balBulb",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "9017348d-1243-433e-834c-c684ce082c10",
+      "class": "BALorganCreepingShoot",
+      "name": "Organ_CreepingShoot",
+      "nickname": "balCreepingShoot",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Base Number",
+          "nickname": "num",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Symmetric",
+          "nickname": "sym",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "4df84657-3f92-46b1-a5f8-ecd9ca5ce269",
+      "class": "BALorganCushion",
+      "name": "Organ_Cushion",
+      "nickname": "balCushion",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Base Number",
+          "nickname": "num",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "23bc24ad-16d0-4812-bfd6-060e6eefc48f",
+      "class": "BALorganGroundRunner",
+      "name": "Organ_GroundRunner",
+      "nickname": "balGroundRunner",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Base Number",
+          "nickname": "num",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Symmetric",
+          "nickname": "sym",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "424c8dd2-8568-4b5a-89e7-3d27659415ec",
+      "class": "BALorganHiddenReserved",
+      "name": "Organ_HiddenReserved",
+      "nickname": "balHiddenReserved",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "9e0f6b8c-3fb4-430e-88c2-063855a179d1",
+      "class": "BALorganMultiRoot",
+      "name": "Organ_MultiRoot",
+      "nickname": "balMultiRoot",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "50264c56-b65f-4181-a49e-25ad9815771d",
+      "class": "BALorganRhizome",
+      "name": "Organ_Rhizome",
+      "nickname": "balRhizome",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Base Number",
+          "nickname": "num",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Symmetric",
+          "nickname": "sym",
+          "type": "Param_Boolean",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "dc1e7683-80e1-4c62-b03c-f43a1faf6f0d",
+      "class": "BALorganStemTuber",
+      "name": "Organ_StemTuber",
+      "nickname": "balStemTuber",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "0e82d584-af74-4795-8eff-3a4924d7132f",
+      "class": "BALorganSucculentPlant",
+      "name": "Organ_SucculentPlant",
+      "nickname": "balSucculentPlant",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "7366c871-8267-4087-a9d4-9bb8edaa40df",
+      "class": "BALorganTapRoot",
+      "name": "Organ_TapRoot",
+      "nickname": "balTapRoot",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "a7fdb09e-39e7-4ceb-a78f-b2b2ab71f572",
+      "class": "BALorganTuft",
+      "name": "Organ_Tuft",
+      "nickname": "balTuft",
+      "category": "BAL",
+      "subcategory": "04::organ",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Base Number",
+          "nickname": "num",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Phase",
+          "nickname": "phase",
+          "type": "Param_Integer",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "State",
+          "nickname": "state",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "ExistingOrgan",
+          "nickname": "exiOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewOrgan",
+          "nickname": "newOrg",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "ExistingGrassyPart",
+          "nickname": "exiGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "NewGrassyPart",
+          "nickname": "newGrass",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "RootPart",
+          "nickname": "Root",
+          "type": "Param_Line",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "3c5480d5-32b6-4ead-a945-4f81d109ebea",
+      "class": "BALGaussen_OBSOLETE",
+      "name": "Climate_GaussenDiagram",
+      "nickname": "balClimate_Gaussen",
+      "category": "BAL",
+      "subcategory": "05::climate",
+      "exposure": "hidden",
+      "obsolete": true,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Precipitation",
+          "nickname": "Prec",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Temperature",
+          "nickname": "Temp",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Frame",
+          "nickname": "F",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "TempCrv",
+          "nickname": "TC",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "PrecCrv",
+          "nickname": "PC",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "LabelLocation",
+          "nickname": "TxtLoc",
+          "type": "Param_Plane",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Label",
+          "nickname": "Txt",
+          "type": "Param_GenericObject",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "8184f7fd-5a24-49f2-a12e-9e5aac7998da",
+      "class": "BALGaussen",
+      "name": "Climate_GaussenDiagram",
+      "nickname": "balClimate_Gaussen",
+      "category": "BAL",
+      "subcategory": "05::climate",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Plane",
+          "nickname": "pln",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Precipitation",
+          "nickname": "Prec",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Precipitation Range",
+          "nickname": "Prec-range",
+          "type": "Param_Interval",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Temperature",
+          "nickname": "Temp",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": true
+        },
+        {
+          "name": "Temperature Range",
+          "nickname": "Temp-range",
+          "type": "Param_Interval",
+          "access": "item",
+          "optional": true
+        },
+        {
+          "name": "Scale",
+          "nickname": "s",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Frame",
+          "nickname": "F",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "TempCrv",
+          "nickname": "TC",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "PrecCrv",
+          "nickname": "PC",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "LabelLocation",
+          "nickname": "TxtLoc",
+          "type": "Param_Plane",
+          "access": "tree",
+          "optional": false
+        },
+        {
+          "name": "Label",
+          "nickname": "Txt",
+          "type": "Param_GenericObject",
+          "access": "tree",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "f99420cc-dffb-4538-9207-83f24aa57ff9",
+      "class": "BALETP",
+      "name": "Climate_HydraulicBalance",
+      "nickname": "balClimate_HydraBal",
+      "category": "BAL",
+      "subcategory": "05::climate",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Precipitation",
+          "nickname": "P",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Temperature",
+          "nickname": "T",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Latitude",
+          "nickname": "Lat",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "SoilInfo",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "SoilDepth",
+          "nickname": "soilDep",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Potential Evapotranspiration (Corrected)",
+          "nickname": "PET.corr",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Actual Evapotranspiration",
+          "nickname": "ETa",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Surplus",
+          "nickname": "SUR",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Deficit",
+          "nickname": "DEF",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Reserve",
+          "nickname": "RES",
+          "type": "Param_Number",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "MaxReserve",
+          "nickname": "maxRES",
+          "type": "Param_Number",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "e08cd0fa-c27d-4d1b-85fc-da0353bda292",
+      "class": "BALmorphFan",
+      "name": "Bound Morph (Fan)",
+      "nickname": "balMorphFan",
+      "category": "BAL",
+      "subcategory": "09::utils",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Base",
+          "nickname": "soilBase",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        },
+        {
+          "name": "Soil Geo",
+          "nickname": "soilG",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Target Fan",
+          "nickname": "tFan",
+          "type": "Param_Curve",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Transformed Geo",
+          "nickname": "fSoilG",
+          "type": "Param_Curve",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Transformed Plane",
+          "nickname": "fP",
+          "type": "Param_Plane",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "af64a14a-6795-469c-b044-7db972d5bd84",
+      "class": "BALsoilInfo",
+      "name": "Soil_Information",
+      "nickname": "balSoilInfoText",
+      "category": "BAL",
+      "subcategory": "09::utils",
+      "exposure": "primary",
+      "obsolete": false,
+      "inputs": [
+        {
+          "name": "Soil Info",
+          "nickname": "soilInfo",
+          "type": "Param_GenericObject",
+          "access": "item",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Soil Info Text",
+          "nickname": "soilText",
+          "type": "Param_String",
+          "access": "item",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "guid": "d24bc4b1-646b-4642-b684-d053f489e5e1",
+      "class": "BALdebug",
+      "name": "balDebug",
+      "nickname": "balDebugComponent",
+      "category": "BAL",
+      "subcategory": "99::debug",
+      "exposure": "hidden",
+      "obsolete": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "Num",
+          "nickname": "Numbers",
+          "type": "Param_Point",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Pt",
+          "nickname": "Points",
+          "type": "Param_Point",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Vec",
+          "nickname": "Vectors",
+          "type": "Param_Point",
+          "access": "list",
+          "optional": false
+        },
+        {
+          "name": "Crv",
+          "nickname": "Curves",
+          "type": "Param_Point",
+          "access": "list",
+          "optional": false
+        }
+      ]
+    }
+  ]
+}

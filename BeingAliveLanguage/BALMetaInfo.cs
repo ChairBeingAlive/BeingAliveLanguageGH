@@ -1,11 +1,11 @@
 using System;
 using System.IO;
 using Grasshopper.Kernel;
-using GSP.Core;
+using Gsp;
 using BeingAliveLanguage.BalCore;
 
 namespace BeingAliveLanguage {
-public class BALinfoExporter : GH_Component {
+public class BALinfoExporter : GspComponent {
   public BALinfoExporter()
       : base("BAL_Info",
              "balInfo",
@@ -24,27 +24,19 @@ public class BALinfoExporter : GH_Component {
         "Info", "info", "Plugin info for loading native lib.", GH_ParamAccess.item);
   }
 
-  protected override void SolveInstance(IGH_DataAccess DA) {
+  protected override void Solve(IGH_DataAccess DA) {
     try {
-      // Check if the native library is loaded before proceeding
-      if (!Platform.IsNativeLibraryLoaded) {
-        string[] errors = Platform.GetErrorMessages();
-        string errorMsg = string.Join("\n", errors);
-        AddRuntimeMessage(GH_RuntimeMessageLevel.Error,
-                          $"Native library not loaded. Check the following errors:\n{errorMsg}");
-        return;
-      } else {
-        // Create an instance of BeingAliveLanguageInfo to access the non-static property
-        string version = new BeingAliveLanguageInfo().AssemblyVersion;
-        string loadedPath = Platform.LoadedLibraryPath;
-        string libName = Path.GetFileName(loadedPath);
+      string loadedPath = Native.LibraryPath;
+      string libName = Path.GetFileName(loadedPath);
+      string coreVersion = Native.CoreVersion();
+      string pluginVersion = new BeingAliveLanguageInfo().AssemblyVersion;
 
-        string infoText = $"Native library loaded successfully from: {loadedPath}\n" +
-                          $"Library name: {libName}\n" + $"Version: {version}";
+      string infoText = $"Native library loaded successfully from: {loadedPath}\n" +
+                        $"Library name: {libName}\n" +
+                        $"Core version: {coreVersion}\n" +
+                        $"Plugin version: {pluginVersion}";
 
-        DA.SetData(0, infoText);
-      }
-
+      DA.SetData(0, infoText);
     } catch (Exception ex) {
       AddRuntimeMessage(GH_RuntimeMessageLevel.Error, $"Exception: {ex.Message}");
     }

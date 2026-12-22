@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <GspNativeName>BalNative</GspNativeName>
+    <GspPluginDir>BeingAliveLanguage</GspPluginDir>
+  </PropertyGroup>
+</Project>

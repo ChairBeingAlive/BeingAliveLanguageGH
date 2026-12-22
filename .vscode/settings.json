@@ -1,4 +1,4 @@
 {
-  "dotnet.defaultSolution": "beingAliveLanguage.sln",
+  "dotnet.defaultSolution": "BeingAliveLanguage.slnx",
   "cmake.ignoreCMakeListsMissing": true
 }

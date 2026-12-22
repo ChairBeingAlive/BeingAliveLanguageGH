@@ -6,11 +6,15 @@
         Rhino 8 Windows: net48, net7.0, net7.0-windows, net7.0-windows10.0.22000.0, etc
         Rhino 8 Mac: net7.0, net7.0-macos, net7.0-macos12.0, etc
 	-->
-		<TargetFrameworks>net8.0</TargetFrameworks>
+		<TargetFramework>net8.0</TargetFramework>
 		<EnableDynamicLoading>true</EnableDynamicLoading>
 		<TargetExt>.gha</TargetExt>
+		<AssemblyName>BeingAliveLanguage</AssemblyName>
 		<NoWarn>NU1701;NETSDK1086</NoWarn>
 		<EnableWindowsTargeting>true</EnableWindowsTargeting>
+		<GspRhino>true</GspRhino>
+		<GspGrasshopper>true</GspGrasshopper>
+		<GspPackageDir>$(MSBuildThisFileDirectory)../artifacts/plugin/</GspPackageDir>
 		<BaseOutputPath></BaseOutputPath>
 	</PropertyGroup>
 
@@ -20,7 +24,7 @@
 		<Company>ETH Zurich</Company>
 		<Authors>Dr. Zhao MA</Authors>
 		<AutoGenerateBindingRedirects>False</AutoGenerateBindingRedirects>
-		<Version>$(AssemblyVersion)</Version>
+		<Version>1.0.6</Version>
 		<PackageProjectUrl>https://beingalivelanguage.arch.ethz.ch</PackageProjectUrl>
 		<AssemblyVersion></AssemblyVersion>
 		<PlatformTarget>AnyCPU</PlatformTarget>
@@ -37,9 +41,6 @@
 		<PackageReference Include="System.Resources.Extensions" Version="7.0.0" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<ProjectReference Include="..\GeoSharPlusNET\GeoSharPlusNET.csproj" />
-	</ItemGroup>
 
 	<ItemGroup>
 		<Compile Update="Properties\Resources.Designer.cs">
@@ -102,33 +103,6 @@
 		<FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
 	</ItemGroup>
 
-	<Target Name="CopyPdbForMonoDebugging" AfterTargets="AfterBuild">
-		<!-- Enable debugging in Rhino 6/7 on Mac -->
-		<Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFiles="$(TargetDir)$(TargetName).gha.pdb" Condition="$([MSBuild]::IsOSPlatform(OSX))and Exists('$(TargetDir)$(TargetName).pdb')" />
-	</Target>
 
-	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
-	  <PropertyGroup>
-		<!-- Remove any trailing backslashes using string replacement -->
-		<_SafeTargetDir>$(TargetDir.TrimEnd('\'))</_SafeTargetDir>
-		<_SafeSolutionDir>$(SolutionDir.TrimEnd('\'))</_SafeSolutionDir>
-		<!-- Define solution directory relative to project if not set -->
-		<_ScriptsDir Condition="'$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)scripts\</_ScriptsDir>
-		<_ScriptsDir Condition="'$(SolutionDir)' == '' OR '$(SolutionDir)' == '*Undefined*'">$(MSBuildThisFileDirectory)..\scripts\</_ScriptsDir>
-		<_SolutionDirFallback Condition="'$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)</_SolutionDirFallback>
-		<_SolutionDirFallback Condition="'$(SolutionDir)' == '' OR '$(SolutionDir)' == '*Undefined*'">$(MSBuildThisFileDirectory)..\</_SolutionDirFallback>
-	  </PropertyGroup>
-	  
-	  <Exec Command="powershell -NonInteractive -ExecutionPolicy Bypass -Command &quot;&amp; '$(_ScriptsDir)postbuild.ps1' -TargetDir '$(TargetDir)' -SolutionDir '$(_SolutionDirFallback)' -Configuration '$(Configuration)'&quot;" />
-	</Target>
-
-	<Target Name="PreBuild" BeforeTargets="PreBuildEvent">
-	  <PropertyGroup>
-		<_ScriptsDir Condition="'$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)scripts\</_ScriptsDir>
-		<_ScriptsDir Condition="'$(SolutionDir)' == '' OR '$(SolutionDir)' == '*Undefined*'">$(MSBuildThisFileDirectory)..\scripts\</_ScriptsDir>
-		<_CppBuildDir Condition="'$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)GeoSharPlusCPP\build\</_CppBuildDir>
-		<_CppBuildDir Condition="'$(SolutionDir)' == '' OR '$(SolutionDir)' == '*Undefined*'">$(MSBuildThisFileDirectory)..\GeoSharPlusCPP\build\</_CppBuildDir>
-	  </PropertyGroup>
-	  <Exec Command="powershell -NonInteractive -ExecutionPolicy Bypass -Command &quot;&amp; '$(_ScriptsDir)prebuild.ps1' -TargetDir '$(TargetDir)' -SourceDir '$(_CppBuildDir)' -Configuration '$(Configuration)'&quot;" />
-	</Target>
+	<Import Project="../core/cs/Gsp.targets" />
 </Project>
