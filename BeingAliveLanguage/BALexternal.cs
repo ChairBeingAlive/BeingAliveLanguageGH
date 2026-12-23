@@ -127,8 +127,8 @@ public static class FastPoisson {
   public static IEnumerable<System.Numerics.Vector2>
   GenerateSamples(float width, float height, float radius) {
     List<System.Numerics.Vector2> samples = new List<System.Numerics.Vector2>();
-    // Random random = new Random(); // TODO evaluate whether this Random can generate uniformly
-    // random numbers
+    var hash = new StableHash64().Add(width).Add(height).Add(radius);
+    var random = new Random(hash.ToSeed());
 
     // cell size to guarantee that each cell within the accelerator grid can have at most one
     // sample
@@ -153,7 +153,7 @@ public static class FastPoisson {
     // begin sample generation
     while (activeSamples.Count != 0) {
       // pop off the most recently added samples and begin generating addtional samples around it
-      int index = Utils.balRnd.Next(0, activeSamples.Count);
+      int index = random.Next(0, activeSamples.Count);
       System.Numerics.Vector2 currentOrigin = activeSamples[index];
       bool isValid =
           false;  // need to keep track whether or not the sample we have meets our criteria
@@ -161,14 +161,14 @@ public static class FastPoisson {
       // attempt to randomly place a point near our current origin up to _k rejections
       for (int i = 0; i < _k; i++) {
         // create a random direction to place a new sample at
-        float angle = (float)(Utils.balRnd.NextDouble() * Math.PI * 2);
+        float angle = (float)(random.NextDouble() * Math.PI * 2);
         System.Numerics.Vector2 direction;
         direction.X = (float)Math.Sin(angle);
         direction.Y = (float)Math.Cos(angle);
 
         // create a random distance between r and 2r away for that direction
         float distance =
-            Utils.balRnd.Next((int)(radius * 100), (int)(2 * radius * 100)) / (float)100.0;
+            random.Next((int)(radius * 100), (int)(2 * radius * 100)) / (float)100.0;
         direction.X *= distance;
         direction.Y *= distance;
 

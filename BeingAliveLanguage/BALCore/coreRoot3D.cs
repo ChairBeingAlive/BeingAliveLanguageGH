@@ -60,7 +60,7 @@ namespace BeingAliveLanguage
 
     public RootTree3D()
     {
-      mRnd = new Random();
+      mRnd = new Random(0);
     }
 
     /// <summary>

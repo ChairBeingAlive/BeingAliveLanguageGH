@@ -5,7 +5,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace BeingAliveLanguage
 {
@@ -58,7 +57,6 @@ namespace BeingAliveLanguage
       this.kdMap = new KdTree<float, string>(3, new KdTree.Math.FloatMath(), AddDuplicateBehavior.Skip);
       this.topoMap = new ConcurrentDictionary<string, List<Tuple<float, string>>>();
       this.ptMap = new ConcurrentDictionary<string, Point3d>();
-      this.distNorm = new Normal(3.5, 0.5);
     }
 
     //public SoilMap(in Plane pl, in string mapMode)
@@ -74,7 +72,6 @@ namespace BeingAliveLanguage
       this.ptMap = new ConcurrentDictionary<string, Point3d>();
 
       this.mPln = pl;
-      this.distNorm = new Normal(3.5, 0.5);
       //this.mapMode = mapMode;
     }
 
@@ -198,16 +195,13 @@ namespace BeingAliveLanguage
         in ConcurrentBag<Point3d> ptLst,
         in ConcurrentBag<Polyline> polyLst)
     {
-      var ptBag = new ConcurrentBag<Point3d>();
-      Parallel.ForEach(polyLst, pl =>
-      {
-        foreach (var p in pl)
-          ptBag.Add(p);
-      });
-
-      var ptCollection = ptBag.Concat(ptLst);
-
-      Parallel.ForEach(ptCollection, pt =>
+      var points = ptLst.Concat(polyLst.SelectMany(polyline => polyline))
+                        .OrderBy(point => point.X)
+                        .ThenBy(point => point.Y)
+                        .ThenBy(point => point.Z)
+                        .ToList();
+      var uniquePoints = new List<Point3d>();
+      foreach (var pt in points)
       {
         // for general cases, just build map and remove duplicated points
         var kdKey = new[] { (float)pt.X, (float)pt.Y, (float)pt.Z };
@@ -215,12 +209,15 @@ namespace BeingAliveLanguage
         if (kdMap.Add(kdKey, strLoc))
         {
           ptMap.TryAdd(strLoc, pt);
+          uniquePoints.Add(pt);
         }
-      });
+      }
 
-      // average around 100 random selected pt to its nearest point as unitLen
-      var tmpN = (int)Math.Round(Math.Min(ptCollection.Count() * 0.4, 100));
-      var pt10 = ptCollection.OrderBy(x => Guid.NewGuid()).Take(tmpN).ToList();
+      // Sample a fixed subset of the sorted unique points for unitLen.
+      var tmpN = (int)Math.Round(Math.Min(uniquePoints.Count * 0.4, 100));
+      var pt10 = Enumerable.Range(0, tmpN)
+                           .Select(i => uniquePoints[i * uniquePoints.Count / tmpN])
+                           .ToList();
       unitLen = pt10.Select(x =>
       {
         // find the 2 nearest point and measure distance (0 and a p-p dist).
@@ -304,15 +301,15 @@ namespace BeingAliveLanguage
       return resL;
     }
 
-    private int SampleIdx(int i0 = 2, int i1 = 5)
+    private int SampleIdx(Normal distribution, int i0 = 2, int i1 = 5)
     {
       if (i0 > i1)
         return -1;
 
       // make sure fall into [2, 5] due to the hex arrangement and index
-      var sampleIdx = (int)Math.Round(distNorm.Sample());
+      var sampleIdx = (int)Math.Round(distribution.Sample());
       while (sampleIdx < i0 || sampleIdx > i1)
-        sampleIdx = (int)Math.Round(distNorm.Sample());
+        sampleIdx = (int)Math.Round(distribution.Sample());
 
       return sampleIdx;
     }
@@ -320,12 +317,16 @@ namespace BeingAliveLanguage
     // sample the next point from idx range [i0, i1], using the current pt
     public (double, string) GetNextPointAndDistance(in string pt, int i0 = 2, int i1 = 5)
     {
-      var idx = SampleIdx(i0, i1);
+      var hash = new StableHash64().Add(i0).Add(i1);
+      foreach (char character in pt)
+        hash.Add((int)character);
+      var distribution = new Normal(3.5, 0.5, new Random(hash.ToSeed()));
+      var idx = SampleIdx(distribution, i0, i1);
 
       var (dis, nextPt) = topoMap[pt][idx];
       while (nextPt == "")
       {
-        idx = SampleIdx(i0, i1);
+        idx = SampleIdx(distribution, i0, i1);
         (dis, nextPt) = topoMap[pt][idx];
       }
 
@@ -346,7 +347,6 @@ namespace BeingAliveLanguage
     public readonly KdTree<float, string> kdMap = new KdTree<float, string>(3, new KdTree.Math.FloatMath());
     readonly ConcurrentDictionary<string, List<Tuple<float, string>>> topoMap;
     public ConcurrentDictionary<string, Point3d> ptMap;
-    readonly Normal distNorm = new Normal();
     //public string mapMode = "sectional";
 
   }
@@ -390,7 +390,6 @@ namespace BeingAliveLanguage
       this.ptMap = new ConcurrentDictionary<string, Point3d>();
 
       this.mPln = pl;
-      this.distNorm = new Normal(3.5, 0.5);
     }
 
     // kd-tree map, for fast search
@@ -400,7 +399,6 @@ namespace BeingAliveLanguage
     // topoMap, for fast access
     readonly ConcurrentDictionary<string, List<Tuple<float, string>>> topoMap;
 
-    readonly Normal distNorm = new Normal();
 
     private void AddNeighbour(string strLoc, int idx, in Point3d refP, in Point3d P)
     {
@@ -413,29 +411,29 @@ namespace BeingAliveLanguage
 
     public void BuildMap(in List<Point3d> ptLst)
     {
-      var ptCollection = new ConcurrentBag<Point3d>();
-      if (ptLst != null && ptLst.Count > 0)
-        Parallel.ForEach(ptLst, pt =>
-        {
-          ptCollection.Add(pt);
-        });
-      else
+      if (ptLst == null || ptLst.Count == 0)
         return;
 
-      //var ptCollection = ptBag.Concat(ptLst);
-
-      Parallel.ForEach(ptCollection, pt =>
+      var points = ptLst.OrderBy(point => point.X)
+                        .ThenBy(point => point.Y)
+                        .ThenBy(point => point.Z)
+                        .ToList();
+      var uniquePoints = new List<Point3d>();
+      foreach (var pt in points)
       {
         var kdKey = new[] { (float)pt.X, (float)pt.Y, (float)pt.Z };
         var strLoc = Utils.PtString(pt);
         if (kdMap.Add(kdKey, strLoc))
         {
           ptMap.TryAdd(strLoc, pt);
+          uniquePoints.Add(pt);
         }
-      });
+      }
 
-      var tmpN = (int)Math.Round(Math.Min(ptCollection.Count() * 0.4, 100));
-      var pt10 = ptCollection.OrderBy(x => Guid.NewGuid()).Take(tmpN).ToList();
+      var tmpN = (int)Math.Round(Math.Min(uniquePoints.Count * 0.4, 100));
+      var pt10 = Enumerable.Range(0, tmpN)
+                           .Select(i => uniquePoints[i * uniquePoints.Count / tmpN])
+                           .ToList();
       unitLen = pt10.Select(x =>
       {
         // find the 2 nearest point and measure distance (0 and a p-p dist).
@@ -489,26 +487,30 @@ namespace BeingAliveLanguage
       return resL;
     }
 
-    private int SampleIdx(int i0 = 2, int i1 = 5)
+    private int SampleIdx(Normal distribution, int i0 = 2, int i1 = 5)
     {
       if (i0 > i1)
         return -1;
 
-      var sampleIdx = (int)Math.Round(distNorm.Sample());
+      var sampleIdx = (int)Math.Round(distribution.Sample());
       while (sampleIdx < i0 || sampleIdx > i1)
-        sampleIdx = (int)Math.Round(distNorm.Sample());
+        sampleIdx = (int)Math.Round(distribution.Sample());
 
       return sampleIdx;
     }
 
     public (double, string) GetNextPointAndDistance(in string pt, int i0 = 2, int i1 = 5)
     {
-      var idx = SampleIdx(i0, i1);
+      var hash = new StableHash64().Add(i0).Add(i1);
+      foreach (char character in pt)
+        hash.Add((int)character);
+      var distribution = new Normal(3.5, 0.5, new Random(hash.ToSeed()));
+      var idx = SampleIdx(distribution, i0, i1);
 
       var (dis, nextPt) = topoMap[pt][idx];
       while (nextPt == "")
       {
-        idx = SampleIdx(i0, i1);
+        idx = SampleIdx(distribution, i0, i1);
         (dis, nextPt) = topoMap[pt][idx];
       }
 

@@ -179,9 +179,11 @@ def main():
         return solved.value(0)
 
     def point_key(point):
-        return tuple(round(float(value), 12) for value in (point.X, point.Y, point.Z))
+        return tuple(float(value) for value in (point.X, point.Y, point.Z))
 
     def curve_key(curve):
+        if curve is None:
+            return ("none",)
         if isinstance(curve, geometry.Line):
             return ("line", point_key(curve.From), point_key(curve.To))
         start = point_key(curve.PointAtStart)
@@ -189,10 +191,78 @@ def main():
         bounds = curve.GetBoundingBox(True)
         low = point_key(bounds.Min)
         high = point_key(bounds.Max)
-        return ("curve", round(float(curve.GetLength()), 12), start, end, low, high)
+        polyline_points = None
+        for method in curve.GetType().GetMethods(gsp.ALL_MEMBERS):
+            parameters = method.GetParameters()
+            if method.Name != "TryGetPolyline" or len(parameters) != 1:
+                continue
+            if not parameters[0].ParameterType.IsByRef:
+                continue
+            arguments = gsp.System.Array[gsp.System.Object]([None])
+            if bool(method.Invoke(curve, arguments)):
+                polyline = arguments[0]
+                polyline_points = tuple(point_key(polyline[i]) for i in range(polyline.Count))
+                break
+        if polyline_points is None:
+            nurbs = curve.ToNurbsCurve()
+            if nurbs is not None:
+                control_points = tuple(
+                    (
+                        point_key(nurbs.Points[index].Location),
+                        float(nurbs.Points[index].Weight),
+                    )
+                    for index in range(nurbs.Points.Count)
+                )
+                knots = tuple(float(nurbs.Knots[index]) for index in range(nurbs.Knots.Count))
+                polyline_points = (
+                    int(nurbs.Degree), bool(nurbs.IsRational), bool(nurbs.IsPeriodic),
+                    bool(nurbs.IsClosed),
+                    (float(nurbs.Domain.T0), float(nurbs.Domain.T1)), control_points, knots
+                )
+            else:
+                domain = curve.Domain
+                polyline_points = tuple(
+                    point_key(curve.PointAt(domain.ParameterAt(index / 32.0)))
+                    for index in range(33)
+                )
+        return ("curve", float(curve.GetLength()), start, end, low, high, polyline_points)
 
     def curve_signatures(solution, output_index):
-        return sorted(curve_key(curve) for curve in solution.values(output_index))
+        return [curve_key(curve) for curve in solution.values(output_index)]
+
+    def ordered_curve_output(solution, output_index):
+        return (solution.paths(output_index), curve_signatures(solution, output_index))
+
+    def ordered_curve_outputs(solution, output_count):
+        return [ordered_curve_output(solution, index) for index in range(output_count)]
+
+    def mesh_key(mesh):
+        vertices = tuple(
+            tuple(float(value) for value in (vertex.X, vertex.Y, vertex.Z))
+            for vertex in mesh.Vertices
+        )
+        faces = tuple(
+            (int(face.A), int(face.B), int(face.C), int(face.D), bool(face.IsQuad))
+            for face in mesh.Faces
+        )
+        return vertices, faces
+
+    def ordered_mesh_output(solution, output_index):
+        return solution.paths(output_index), [mesh_key(mesh) for mesh in solution.values(output_index)]
+
+    def tree_property_key(info):
+        plane = info.pln
+        return (
+            point_key(plane.Origin),
+            point_key(plane.XAxis),
+            point_key(plane.YAxis),
+            point_key(plane.ZAxis),
+            int(info.phase),
+            float(info.height),
+            float(info.radius),
+            float(info.unitLen),
+            int(info.seed),
+        )
 
     def check_finite_curves(values, what):
         for index, curve in enumerate(values):
@@ -276,6 +346,7 @@ def main():
         inputs = [base, 0.4, 0.4, 0.2, [0.0], [2.0], 0.0, 17, 0.5]
         first = solve_checked("BALsoilDiagramUrban", inputs)
         second = solve_checked("BALsoilDiagramUrban", inputs)
+        third = solve_checked("BALsoilDiagramUrban", inputs[:-2] + [18, 0.5])
         first_counts = [len(first.values(index)) for index in range(6)]
         second_counts = [len(second.values(index)) for index in range(6)]
         expected_sand_count = round(len(base.soilT) * 0.4)
@@ -293,15 +364,44 @@ def main():
         )
         for index in (0, 1, 2, 5):
             check_finite_curves(first.values(index), f"urban soil output {index}")
-        # The v1 code picks the sand, clay and biochar triangles in a Guid.NewGuid() order, and
-        # the seed sets only the stone sampling. Thus the clay and biochar counts can change from
-        # one solution to the next. The counts that do not depend on that order must not.
-        gsp.expect_equal(second_counts[0], first_counts[0], "the second urban sand count")
         gsp.expect_equal(
-            second_counts[0] + second_counts[1] + second_counts[2],
-            second_counts[5],
-            "the second urban material partition count",
+            [curve_signatures(first, index) for index in range(6)],
+            [curve_signatures(second, index) for index in range(6)],
+            "the exact ordered urban soil outputs for seed 17",
         )
+        gsp.expect(
+            any(curve_signatures(first, index) != curve_signatures(third, index)
+                for index in range(6)),
+            "a second urban soil seed did not change any output",
+        )
+
+    def check_sample_dimension():
+        points = gsp.System.Collections.Generic.List[geometry.Point3d]()
+        for y in range(6):
+            for x in range(7):
+                points.Add(
+                    geometry.Point3d(
+                        x + 0.11 * math.sin((x + 1) * (y + 2)),
+                        y + 0.09 * math.cos((x + 2) * (y + 1)),
+                        0.0,
+                    )
+                )
+
+        native_2 = plugin.call_static("NativeApi", "SampleElimination", points, 4.0, 2, 5)
+        native_3 = plugin.call_static("NativeApi", "SampleElimination", points, 4.0, 3, 5)
+        points_2 = [point_key(point) for point in gsp.Plugin.get(native_2, "P")]
+        points_3 = [point_key(point) for point in gsp.Plugin.get(native_3, "P")]
+        gsp.expect(points_2 != points_3, "the dimension probe did not change the selection")
+
+        method = next(
+            method
+            for method in plugin.find_type("cppUtils").GetMethods(gsp.ALL_MEMBERS)
+            if method.Name == "SampleElim" and method.GetParameters().Length == 5
+        )
+        arguments = gsp.System.Array[gsp.System.Object]([points, 4.0, 2, 5, None])
+        method.Invoke(None, arguments)
+        wrapper_points = [point_key(point) for point in arguments[4]]
+        gsp.expect_equal(wrapper_points, points_2, "the point overload with dimension 2")
 
     def check_soil_water():
         base = soil_base().value(0)
@@ -403,36 +503,52 @@ def main():
         gsp.expect("field capacity:" in text, "the field capacity text is missing")
 
     def check_map_2d():
-        solved = solve_checked("BALSoilMap2d", [geometry.Plane.WorldXY, [rectangle()]])
-        soil_map = solved.value(0)
-        map_type = soil_map.GetType()
-        unit_length_field = map_type.GetField("unitLen", gsp.ALL_MEMBERS)
-        gsp.expect(unit_length_field is not None, "the 2D soil map has no unit length field")
-        unit_length = float(unit_length_field.GetValue(soil_map))
-        gsp.expect(
-            math.isfinite(unit_length) and unit_length > 0.0,
-            "the 2D soil map unit length is not finite and positive",
-        )
-
         query = geometry.Point3d(2.0, 2.0, 0.0)
-        nearest_method = map_type.GetMethod("GetNearestPoint", gsp.ALL_MEMBERS)
-        gsp.expect(nearest_method is not None, "the 2D soil map has no nearest point method")
-        nearest = nearest_method.Invoke(
-            soil_map, gsp.System.Array[gsp.System.Object]([query])
-        )
+        def observe(inputs):
+            soil_map = solve_checked("BALSoilMap2d", [geometry.Plane.WorldXY, inputs]).value(0)
+            map_type = soil_map.GetType()
+            unit_length = float(map_type.GetField("unitLen", gsp.ALL_MEMBERS).GetValue(soil_map))
+            nearest_method = map_type.GetMethod("GetNearestPoint", gsp.ALL_MEMBERS)
+            gsp.expect(nearest_method is not None, "the 2D soil map has no nearest point method")
+            nearest = nearest_method.Invoke(
+                soil_map, gsp.System.Array[gsp.System.Object]([query])
+            )
+            return point_key(nearest), unit_length, nearest
+
+        rectangle_observations = [observe([rectangle()]) for _ in range(30)]
+        rectangle_signature = rectangle_observations[0][:2]
         bounds = rectangle().BoundingBox
-        gsp.expect(nearest.IsValid, "the nearest point is invalid")
-        gsp.expect(
-            bounds.Min.X - 1e-9 <= nearest.X <= bounds.Max.X + 1e-9
-            and bounds.Min.Y - 1e-9 <= nearest.Y <= bounds.Max.Y + 1e-9
-            and abs(nearest.Z) <= 1e-9,
-            "the nearest point is outside the input soil rectangle",
-        )
-        gsp.expect(
-            nearest.DistanceTo(query) <= unit_length * 1.5,
-            "the nearest point is too far from the query",
-        )
-        check_finite_curves([geometry.Line(query, nearest)], "2D soil map nearest point")
+        for index, (nearest_key, unit_length, nearest) in enumerate(rectangle_observations):
+            gsp.expect(nearest.IsValid, f"rectangle map {index} has an invalid nearest point")
+            gsp.expect(math.isfinite(unit_length) and unit_length > 0.0,
+                       f"rectangle map {index} unit length is not positive")
+            gsp.expect(
+                bounds.Min.X - 1e-9 <= nearest.X <= bounds.Max.X + 1e-9
+                and bounds.Min.Y - 1e-9 <= nearest.Y <= bounds.Max.Y + 1e-9
+                and abs(nearest.Z) <= 1e-9,
+                f"rectangle map {index} nearest point is outside the rectangle",
+            )
+            gsp.expect(
+                nearest.DistanceTo(query) <= unit_length * 1.5,
+                f"rectangle map {index} nearest point is too far from the query",
+            )
+            gsp.expect_equal((nearest_key, unit_length), rectangle_signature,
+                             f"rectangle map {index} result")
+
+        points = [
+            geometry.Point3d(0.0, 0.0, 0.0),
+            geometry.Point3d(0.0, 4.0, 0.0),
+            geometry.Point3d(4.0, 0.0, 0.0),
+            geometry.Point3d(4.0, 4.0, 0.0),
+        ]
+        point_orders = [points, list(reversed(points)), [points[i] for i in (2, 0, 3, 1)]]
+        point_observations = [observe(order) for order in point_orders]
+        point_signature = point_observations[0][:2]
+        gsp.expect_equal(point_signature, rectangle_signature,
+                         "the rectangle and corner-point map results")
+        for index, (nearest_key, unit_length, _) in enumerate(point_observations):
+            gsp.expect_equal((nearest_key, unit_length), point_signature,
+                             f"point map order {index} result")
 
     def cube_mesh():
         vertices = [
@@ -451,6 +567,7 @@ def main():
     def check_map_3d():
         mesh = cube_mesh()
         solved = solve_checked("BALSoilMap3d", [geometry.Plane.WorldXY, mesh, 2])
+        repeated = solve_checked("BALSoilMap3d", [geometry.Plane.WorldXY, mesh, 2])
         maps = solved.values(0)
         points = solved.values(1)
         gsp.expect_equal(len(maps), 1, "3D soil map object count")
@@ -461,6 +578,18 @@ def main():
                 0.1 <= point.X <= 1.1 and 0.2 <= point.Y <= 1.2 and 0.3 <= point.Z <= 1.3,
                 f"3D sample {index} is outside the cube",
             )
+        gsp.expect_equal(
+            [point_key(point) for point in points],
+            [point_key(point) for point in repeated.values(1)],
+            "the exact ordered 3D soil map points",
+        )
+        map_type = maps[0].GetType()
+        unit_length = float(map_type.GetField("unitLen", gsp.ALL_MEMBERS).GetValue(maps[0]))
+        repeated_map = repeated.values(0)[0]
+        repeated_unit_length = float(
+            repeated_map.GetType().GetField("unitLen", gsp.ALL_MEMBERS).GetValue(repeated_map)
+        )
+        gsp.expect_equal(unit_length, repeated_unit_length, "the 3D soil map unit length")
 
     def make_zero_area_soil_base():
         soil_base_type = plugin.find_type("SoilBase")
@@ -510,17 +639,19 @@ def main():
         gsp.expect_equal(len(first.values(0)), 2, "sectional primary root count")
         gsp.expect_equal(len(first.values(1)), 0, "sectional secondary roots at one step")
         gsp.expect_equal(
-            [curve_signatures(first, 0), curve_signatures(first, 1)],
-            [curve_signatures(second, 0), curve_signatures(second, 1)],
+            [ordered_curve_output(first, 0), ordered_curve_output(first, 1)],
+            [ordered_curve_output(second, 0), ordered_curve_output(second, 1)],
             "the fixed-seed sectional roots",
         )
 
     def check_root_planar():
         soil_map = soil_map_2d()
+        inputs = [soil_map, geometry.Point3d(2, 2, 0), 1.0, 3, 2, None, None, 5.0, False]
         solved = solve_checked(
             "BALRootPlanar",
-            [soil_map, geometry.Point3d(2, 2, 0), 1.0, 3, 2, None, None, 5.0, False],
+            inputs,
         )
+        repeated = solve_checked("BALRootPlanar", inputs)
         level_counts = [len(solved.values(index)) for index in range(1, 6)]
         gsp.expect_equal(level_counts, [2, 4, 8, 0, 0], "planar root phase levels")
         gsp.expect_equal(
@@ -535,23 +666,52 @@ def main():
         )
         check_finite_curves(solved.values(0), "planar root")
         check_finite_curves(absorbent, "planar absorbent root")
+        gsp.expect_equal(
+            ordered_curve_outputs(solved, 7),
+            ordered_curve_outputs(repeated, 7),
+            "the exact ordered planar root outputs",
+        )
 
     def check_root_organic_matter():
         soil_map = soil_map_2d()
         root_line = geometry.Line(geometry.Point3d(1, 2, 0), geometry.Point3d(1, 0, 0))
-        solved = solve_checked("BALRootOM", [soil_map, [root_line], False, None, None])
+        second_line = geometry.Line(geometry.Point3d(3, 2, 0), geometry.Point3d(3, 0, 0))
+        root_lines = [root_line, second_line, root_line]
+        inputs = [soil_map, root_lines, False, None, None]
+        solved = solve_checked("BALRootOM", inputs)
+        repeated = solve_checked("BALRootOM", inputs)
         lines = solved.values(0)
         gsp.expect(len(lines) > 0, "root organic matter output is empty")
         check_finite_curves(lines, "root organic matter line")
+        gsp.expect_equal(
+            ordered_curve_output(solved, 0), ordered_curve_output(repeated, 0),
+            "the exact ordered segmented root organic matter output",
+        )
 
-    def make_tree_2d(height=3.0):
+        base = soil_base().value(0)
+        info = soil_info()
+        triangles = general_soil(base, info, 31).values(3)
+        dispersed_inputs = [soil_map, root_lines, True, info, triangles]
+        dispersed = solve_checked("BALRootOM", dispersed_inputs)
+        dispersed_repeated = solve_checked("BALRootOM", dispersed_inputs)
+        gsp.expect(len(dispersed.values(0)) > 0, "dispersed root organic matter is empty")
+        gsp.expect_equal(
+            ordered_curve_output(dispersed, 0),
+            ordered_curve_output(dispersed_repeated, 0),
+            "the exact ordered dispersed root organic matter output",
+        )
+
+    def make_tree_2d(height=3.0, phase=3, plane=None):
+        if plane is None:
+            plane = geometry.Plane.WorldXY
         return solve_checked(
             "BALtree2d",
-            [[geometry.Plane.WorldXY], [height], [3], [35.0], [95.0]],
+            [[plane], [height], [phase], [35.0], [95.0]],
         )
 
     def check_tree_2d():
         solved = make_tree_2d()
+        repeated = make_tree_2d()
         gsp.expect(len(solved.values(0)) == 1, "2D tree trunk count is not one")
         gsp.expect(len(solved.values(1)) > 0, "2D tree canopy is empty")
         gsp.expect_equal(len(solved.values(2)), 10, "phase 3 side branch count")
@@ -560,6 +720,25 @@ def main():
         info = solved.values(4)[0]
         gsp.expect_close(info.height, 3.0, "2D tree height")
         check_finite_curves(solved.values(0) + solved.values(1), "2D tree curve")
+        gsp.expect_equal(
+            ordered_curve_outputs(solved, 4) +
+                [tree_property_key(solved.values(4)[0])],
+            ordered_curve_outputs(repeated, 4) +
+                [tree_property_key(repeated.values(4)[0])],
+            "the exact ordered 2D tree outputs",
+        )
+
+    def check_tree_2d_phase_history():
+        fresh_phase_12 = make_tree_2d(phase=12)
+        make_tree_2d(phase=11)
+        after_phase_11 = make_tree_2d(phase=12)
+        gsp.expect_equal(
+            ordered_curve_outputs(fresh_phase_12, 4) +
+                [tree_property_key(fresh_phase_12.values(4)[0])],
+            ordered_curve_outputs(after_phase_11, 4) +
+                [tree_property_key(after_phase_11.values(4)[0])],
+            "phase 12 after phase 11 versus a fresh phase 12 tree",
+        )
 
     def check_tree_root_2d():
         soil_map = soil_map_2d()
@@ -567,6 +746,7 @@ def main():
         # height, and it warns if the unit is larger. A height of 10 units is in that range.
         tree_info = make_tree_2d(10.0 * soil_map.unitLen).values(4)[0]
         solved = solve_checked("BALtreeRoot2d", [tree_info, soil_map])
+        repeated = solve_checked("BALtreeRoot2d", [tree_info, soil_map])
         gsp.expect_equal(tree_info.phase, 3, "2D tree root input phase")
         # v1 leaves the All Roots output unset. The other three outputs have named assignments.
         gsp.expect_equal(
@@ -575,6 +755,11 @@ def main():
             "phase 3 all, main, new and dead root counts",
         )
         check_finite_curves(solved.values(1) + solved.values(2), "2D tree root")
+        gsp.expect_equal(
+            ordered_curve_outputs(solved, 4),
+            ordered_curve_outputs(repeated, 4),
+            "the exact ordered 2D tree root outputs",
+        )
 
     tree_wrapper_type = plugin.find_type("Tree3DWrapper")
 
@@ -593,6 +778,16 @@ def main():
     def render_tree(wrapper):
         return solve_checked("BALtree3dRenderer", [[wrapper], "bal-smoke"])
 
+    def render_trees(trees):
+        # An output of a component gives Tree3D objects. The renderer takes wrappers.
+        wrappers = [
+            tree if tree.GetType().Name == "Tree3DWrapper" else gsp.System.Activator.CreateInstance(
+                tree_wrapper_type, gsp.System.Array[gsp.System.Object]([tree])
+            )
+            for tree in trees
+        ]
+        return solve_checked("BALtree3dRenderer", [wrappers, "bal-smoke"])
+
     def check_tree_3d_composer():
         first = compose_tree(seed=29)
         second = compose_tree(seed=29)
@@ -602,8 +797,8 @@ def main():
         gsp.expect(len(first_render.values(1)) + len(first_render.values(2)) > 0,
                    "3D tree branches are empty")
         gsp.expect_equal(
-            [curve_signatures(first_render, index) for index in range(3)],
-            [curve_signatures(second_render, index) for index in range(3)],
+            ordered_curve_outputs(first_render, 3),
+            ordered_curve_outputs(second_render, 3),
             "the fixed-seed 3D tree curves",
         )
 
@@ -638,18 +833,34 @@ def main():
         plane_b = geometry.Plane(geometry.Point3d(10, 0, 0), geometry.Vector3d(0, 0, 1))
         tree_a = compose_tree(plane_a, 29)
         tree_b = compose_tree(plane_b, 29)
-        solved = solve_checked("BALtreeInteraction", [[tree_a, tree_b]])
+        inputs = [[tree_a, tree_b]]
+        solved = solve_checked("BALtreeInteraction", inputs)
+        repeated = solve_checked("BALtreeInteraction", inputs)
         gsp.expect_equal(len(solved.values(0)), 2, "interacting tree count")
+        first_render = render_trees(solved.values(0))
+        second_render = render_trees(repeated.values(0))
+        gsp.expect_equal(
+            ordered_curve_outputs(first_render, 3),
+            ordered_curve_outputs(second_render, 3),
+            "the exact ordered forest interaction tree outputs",
+        )
 
     def check_tree_energy_canopy():
         rendered = render_tree(compose_tree(seed=29))
         trunks = rendered.values(0)
         branches = rendered.values(1) + rendered.values(2)
         gsp.expect(len(branches) > 0, "3D tree has no branch input for the energy canopy")
-        solved = solve_checked("BALtreeEnergyCanopy", [trunks, [1.0], branches])
+        inputs = [trunks, [1.0], branches]
+        solved = solve_checked("BALtreeEnergyCanopy", inputs)
+        repeated = solve_checked("BALtreeEnergyCanopy", inputs)
         meshes = solved.values(0)
         gsp.expect_equal(len(meshes), 1, "energy canopy mesh count")
         gsp.expect(meshes[0].Faces.Count > 0, "energy canopy mesh has no faces")
+        gsp.expect_equal(
+            ordered_mesh_output(solved, 0),
+            ordered_mesh_output(repeated, 0),
+            "the exact ordered 3D tree energy canopy output",
+        )
 
     def check_tree_root_3d():
         rendered = render_tree(compose_tree(seed=29))
@@ -662,12 +873,37 @@ def main():
         gsp.expect_equal(root_counts[2], 0, "3D explorer roots with toggle off")
         gsp.expect_equal(root_counts[3], 0, "3D dead roots at phase 6")
         gsp.expect_equal(
-            [curve_signatures(first, index) for index in range(4)],
-            [curve_signatures(second, index) for index in range(4)],
+            ordered_curve_outputs(first, 4),
+            ordered_curve_outputs(second, 4),
             "the fixed-seed 3D roots",
         )
         check_finite_curves(
             first.values(0) + first.values(1), "3D tap and master roots"
+        )
+
+        map_result = solve_checked(
+            "BALSoilMap3d", [geometry.Plane.WorldXY, cube_mesh(), 80]
+        )
+        soil_map = map_result.value(0)
+        tree_plane = geometry.Plane(
+            geometry.Point3d(0.6, 0.7, 0.8),
+            geometry.Vector3d.XAxis,
+            geometry.Vector3d.YAxis,
+        )
+        map_tree_info = render_tree(compose_tree(tree_plane, 29)).values(3)[0]
+        root_component = gsp.System.Activator.CreateInstance(
+            plugin.find_type("BALtreeRoot3d")
+        )
+        map_first = solve_checked(
+            root_component, [[map_tree_info], soil_map, False, 1.0]
+        )
+        map_second = solve_checked(
+            root_component, [[map_tree_info], soil_map, False, 1.0]
+        )
+        gsp.expect_equal(
+            ordered_curve_outputs(map_first, 4),
+            ordered_curve_outputs(map_second, 4),
+            "the repeated map-backed 3D root cache output",
         )
 
     def check_climate_etp():
@@ -749,7 +985,8 @@ def main():
     report.run("Soil Base: triangle grid and unit length", check_soil_base)
     report.run("General Soil: fixed-seed triangle classes", check_general_soil)
     report.run("General Soil RndControl: fixed-seed native sampling", check_general_soil_randomness_control)
-    report.run("Urban Soil: native sampling and fixed-seed counts", check_soil_urban)
+    report.run("Urban Soil: seed 17 repeats and a new seed changes output", check_soil_urban)
+    report.run("SampleElim: the point overload uses its dimension", check_sample_dimension)
     report.run("Soil Water: triangle count and saturation output", check_soil_water)
     report.run("Soil Interior Organic Matter: lines and density", check_soil_organic_inner)
     report.run("Soil Surface Organic Matter: independent output", check_soil_organic_top)
@@ -763,6 +1000,7 @@ def main():
     report.run("Root Planar: generated root lines", check_root_planar)
     report.run("Root Organic Matter: segmented lines", check_root_organic_matter)
     report.run("Tree 2D: trunk, canopy and tree info", check_tree_2d)
+    report.run("Tree 2D phase 12: output does not depend on earlier phases", check_tree_2d_phase_history)
     report.run("Tree Root 2D: tree info and soil map connection", check_tree_root_2d)
     report.run("Tree 3D Composer: fixed-seed tree curves", check_tree_3d_composer)
     report.run("Tree 3D Renderer: tree curves and info", check_tree_3d_renderer)

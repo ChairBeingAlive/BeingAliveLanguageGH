@@ -5,58 +5,6 @@ using Rhino.Geometry;
 
 namespace BeingAliveLanguage
 {
-  public class BranchRemovalTracker
-  {
-    private static readonly Dictionary<string, HashSet<string>> _treeRemovals =
-        new Dictionary<string, HashSet<string>>();
-    private static readonly object _lock = new object();
-
-    public static void RecordRemovedBranch(string treeId, string branchId)
-    {
-      lock (_lock)
-      {
-        if (!_treeRemovals.ContainsKey(treeId))
-        {
-          _treeRemovals[treeId] = new HashSet<string>();
-        }
-        _treeRemovals[treeId].Add(branchId);
-      }
-    }
-
-    public static bool IsBranchRemoved(string treeId, string branchId)
-    {
-      lock (_lock)
-      {
-        return _treeRemovals.ContainsKey(treeId) && _treeRemovals[treeId].Contains(branchId);
-      }
-    }
-
-    public static HashSet<string> GetRemovedBranches(string treeId)
-    {
-      lock (_lock)
-      {
-        return _treeRemovals.ContainsKey(treeId) ? new HashSet<string>(_treeRemovals[treeId])
-                                                 : new HashSet<string>();
-      }
-    }
-
-    public static void ClearTree(string treeId)
-    {
-      lock (_lock)
-      {
-        _treeRemovals.Remove(treeId);
-      }
-    }
-
-    public static void ClearAll()
-    {
-      lock (_lock)
-      {
-        _treeRemovals.Clear();
-      }
-    }
-  }
-
   class Tree2D
   {
     public Tree2D() { }
@@ -77,16 +25,8 @@ namespace BeingAliveLanguage
       mMaxBranchLen = height * 0.6;
       mMinBranchLen = height * 0.35;
 
-      // Generate a unique identifier for this tree instance based on position and properties
-      mTreeId = GenerateTreeId();
       mXformToBasePln = Transform.ChangeBasis(Plane.WorldXY, mPln);
       mXformFromBasePln = Transform.ChangeBasis(mPln, Plane.WorldXY);
-    }
-
-    private string GenerateTreeId()
-    {
-      // Create a unique identifier based on tree position and properties
-      return $"{mPln.Origin.X:F2},{mPln.Origin.Y:F2},{mPln.Origin.Z:F2}_{mHeight:F2}";
     }
 
     // draw the trees
@@ -94,6 +34,7 @@ namespace BeingAliveLanguage
     {
       // record current phase
       mCurPhase = phase;
+      mRnd = CreateRandom(phase, 0);
 
       // validate input parameters
       if (mHeight <= 0)
@@ -526,255 +467,159 @@ namespace BeingAliveLanguage
       mSideBranch = mSideBranch_l.Concat(mSideBranch_r).ToList();
     }
 
-    // Apply top branch removal with CORRECTED hierarchical logic - DON'T REMOVE LEVEL 2
-    // (trunk-attached)
+    // Apply deterministic top branch removal for the current phase.
     private void ApplyTopBranchRemoval(int stage4Phase)
     {
       if (mSubBranch.Count == 0)
-        return;  // No top branches to remove
+        return;
 
-      // Create a collection of top branches with hierarchy information
-      var allTopBranches = new List<Tuple<Curve, bool, int>>();  // Curve, isLeft, level
+      var allTopBranches = new List<Tuple<Curve, bool, int>>();
+      foreach (var curve in mSubBranch_l.Concat(mSubBranch_r))
+        allTopBranches.Add(Tuple.Create(curve, IsBranchOnLeftSide(curve), CalculateBranchLevel(curve)));
 
-      // Add top branches with calculated levels
-      for (int i = 0; i < mSubBranch_l.Count; i++)
-      {
-        var curve = mSubBranch_l[i];
-        bool geometricLeft = IsBranchOnLeftSide(curve);
-        int level = CalculateBranchLevel(curve);
-        allTopBranches.Add(Tuple.Create(curve, geometricLeft, level));
-      }
-
-      for (int i = 0; i < mSubBranch_r.Count; i++)
-      {
-        var curve = mSubBranch_r[i];
-        bool geometricLeft = IsBranchOnLeftSide(curve);
-        int level = CalculateBranchLevel(curve);
-        allTopBranches.Add(Tuple.Create(curve, geometricLeft, level));
-      }
-
-      // Function to generate a unique ID for a branch based on its geometry
-      Func<Curve, string> getBranchId = (curve) =>
-      {
-        var start = curve.PointAtStart;
-        var end = curve.PointAtEnd;
-        return $"{start.X:F3},{start.Y:F3},{start.Z:F3}-{end.X:F3},{end.Y:F3},{end.Z:F3}";
-      };
-
-      // Function to find all descendants of a branch recursively
-      Func<Curve, List<Curve>> getAllDescendants = null;
-      getAllDescendants = (parentBranch) =>
-      {
-        var descendants = new List<Curve>();
-        foreach (var branch in allTopBranches)
-        {
-          if (branch.Item1 != parentBranch &&
-              branch.Item1.PointAtStart.DistanceTo(parentBranch.PointAtEnd) < 0.1)
-          {
-            descendants.Add(branch.Item1);
-            // Recursively get all descendants of this child
-            descendants.AddRange(getAllDescendants(branch.Item1));
-          }
-        }
-        return descendants;
-      };
-
-      // Use random seed for top branch removal
-      Random rnd = Utils.balRnd;
-
-      // Create a record of which top branches to remove
-      HashSet<string> topBranchesToRemove = new HashSet<string>();
-
-      // For phase 12: First restore all branches removed in phase 11
-      if (stage4Phase == 2)
-      {
-        var phase11Removals = BranchRemovalTracker.GetRemovedBranches(mTreeId);
-        foreach (string branchId in phase11Removals)
-        {
-          topBranchesToRemove.Add(branchId);
-        }
-      }
-
-      // For phase 11: Remove 30% focusing on highest + second highest levels (EXCLUDE LEVEL 2)
+      var removed = new HashSet<string>();
       if (stage4Phase == 1)
-      {
-        BranchRemovalTracker.ClearTree(mTreeId);
-
-        // Group branches by level and identify highest and second highest (EXCLUDE LEVEL 2)
-        var branchesByLevel = allTopBranches
-                                  .Where(b => b.Item3 > 2)  // EXCLUDE LEVEL 2 (trunk-attached)
-                                  .GroupBy(b => b.Item3)
-                                  .OrderByDescending(g => g.Key)
-                                  .ToDictionary(g => g.Key, g => g.ToList());
-
-        var levels = branchesByLevel.Keys.ToList();
-        if (levels.Count >= 2)
-        {
-          int highestLevel = levels[0];
-          int secondHighestLevel = levels[1];
-
-          // Get branches from highest and second highest levels (both are > level 2)
-          var targetBranches = new List<Tuple<Curve, bool, int>>();
-          targetBranches.AddRange(branchesByLevel[highestLevel]);
-          targetBranches.AddRange(branchesByLevel[secondHighestLevel]);
-
-          // Calculate 30% of total branches (including level 2 in the count, but not in removal)
-          int targetRemovalCount = (int)(allTopBranches.Count * 0.30);
-
-          // Randomly select parent branches to remove (with all their descendants)
-          var shuffledTargets = targetBranches
-                                    .OrderBy(
-                                        _ => rnd.NextDouble())
-                                    .ToList();
-
-          int removedCount = 0;
-          foreach (var parentBranch in shuffledTargets)
-          {
-            if (removedCount >= targetRemovalCount)
-              break;
-
-            string parentId = getBranchId(parentBranch.Item1);
-            if (!topBranchesToRemove.Contains(parentId))
-            {
-              // Remove parent
-              topBranchesToRemove.Add(parentId);
-              BranchRemovalTracker.RecordRemovedBranch(mTreeId, parentId);
-              removedCount++;
-
-              // Remove ALL descendants
-              var descendants = getAllDescendants(parentBranch.Item1);
-              foreach (var descendant in descendants)
-              {
-                string descendantId = getBranchId(descendant);
-                if (!topBranchesToRemove.Contains(descendantId))
-                {
-                  topBranchesToRemove.Add(descendantId);
-                  BranchRemovalTracker.RecordRemovedBranch(mTreeId, descendantId);
-                  removedCount++;
-                }
-              }
-            }
-          }
-        }
-      }
-      // For phase 12: Add another 30% total, focusing on levels 3-4 (NOT 2-3)
+        RemovePhase11Branches(allTopBranches, removed, CreateRandom(11, 1));
       else if (stage4Phase == 2)
       {
-        // Find available branches not already removed (EXCLUDE LEVEL 2)
-        var availableBranches =
-            allTopBranches
-                .Where(b => !topBranchesToRemove.Contains(getBranchId(b.Item1)) && b.Item3 > 2)
-                .ToList();
-
-        // Calculate total target (60% total, minus what's already removed)
-        int totalTarget = (int)(allTopBranches.Count * 0.60);
-        int additionalNeeded = totalTarget - topBranchesToRemove.Count;
-
-        if (additionalNeeded > 0)
-        {
-          // Focus on levels 3-4 for phase 12 (NOT 2-3, since we exclude level 2)
-          var level3and4Branches =
-              availableBranches.Where(b => b.Item3 == 3 || b.Item3 == 4).ToList();
-
-          // If not enough in 3-4, expand to any level > 2
-          if (level3and4Branches.Count < 2)
-          {
-            level3and4Branches = availableBranches.ToList();
-          }
-
-          // Randomly select 1-2 parent branches from levels 3-4+
-          var shuffledLevel3and4 = level3and4Branches
-                                       .OrderBy(
-                                           _ => rnd.NextDouble())
-                                       .ToList();
-
-          int parentBranchesToRemove =
-              Math.Min(2, Math.Min(shuffledLevel3and4.Count,
-                                   (additionalNeeded + 5) / 6));  // Estimate parent count needed
-
-          int removedCount = 0;
-          foreach (var parentBranch in shuffledLevel3and4.Take(parentBranchesToRemove))
-          {
-            if (removedCount >= additionalNeeded)
-              break;
-
-            string parentId = getBranchId(parentBranch.Item1);
-            if (!topBranchesToRemove.Contains(parentId))
-            {
-              // Remove parent
-              topBranchesToRemove.Add(parentId);
-              BranchRemovalTracker.RecordRemovedBranch(mTreeId, parentId);
-              removedCount++;
-
-              // Remove ALL descendants
-              var descendants = getAllDescendants(parentBranch.Item1);
-              foreach (var descendant in descendants)
-              {
-                string descendantId = getBranchId(descendant);
-                if (!topBranchesToRemove.Contains(descendantId))
-                {
-                  topBranchesToRemove.Add(descendantId);
-                  BranchRemovalTracker.RecordRemovedBranch(mTreeId, descendantId);
-                  removedCount++;
-                }
-              }
-            }
-          }
-        }
+        // Rebuild phase 11 history from this tree's inputs on every phase 12 solve.
+        RemovePhase11Branches(allTopBranches, removed, CreateRandom(11, 1));
+        RemovePhase12Branches(allTopBranches, removed, CreateRandom(12, 1));
       }
 
-      // Apply top branch removal
-      var newSubBranchL = new List<Curve>();
-      var newSubBranchR = new List<Curve>();
-
-      foreach (var branch in allTopBranches)
-      {
-        string branchId = getBranchId(branch.Item1);
-        if (topBranchesToRemove.Contains(branchId))
-          continue;
-
-        bool isGeometricallyLeft = IsBranchOnLeftSide(branch.Item1);
-        if (isGeometricallyLeft)
-        {
-          newSubBranchL.Add(branch.Item1);
-        }
-        else
-        {
-          newSubBranchR.Add(branch.Item1);
-        }
-      }
-
-      // Update top branch collections
-      mSubBranch_l = newSubBranchL;
-      mSubBranch_r = newSubBranchR;
+      mSubBranch_l = allTopBranches
+                         .Where(branch => !removed.Contains(GetBranchId(branch.Item1)) &&
+                                          IsBranchOnLeftSide(branch.Item1))
+                         .Select(branch => branch.Item1)
+                         .ToList();
+      mSubBranch_r = allTopBranches
+                         .Where(branch => !removed.Contains(GetBranchId(branch.Item1)) &&
+                                          !IsBranchOnLeftSide(branch.Item1))
+                         .Select(branch => branch.Item1)
+                         .ToList();
       mSubBranch = mSubBranch_l.Concat(mSubBranch_r).ToList();
-    }  // Helper method to determine if a branch is on the left side of the plane
+    }
+
+    private void RemovePhase11Branches(List<Tuple<Curve, bool, int>> allTopBranches,
+                                       HashSet<string> removed,
+                                       Random random)
+    {
+      var branchesByLevel = allTopBranches
+                                .Where(branch => branch.Item3 > 2)
+                                .GroupBy(branch => branch.Item3)
+                                .OrderByDescending(group => group.Key)
+                                .ToDictionary(group => group.Key, group => group.ToList());
+      var levels = branchesByLevel.Keys.ToList();
+      if (levels.Count < 2)
+        return;
+
+      var targetBranches = branchesByLevel[levels[0]].Concat(branchesByLevel[levels[1]]);
+      int targetRemovalCount = (int)(allTopBranches.Count * 0.30);
+      int removedCount = 0;
+      foreach (var parent in ShuffleCopy(targetBranches, random))
+      {
+        if (removedCount >= targetRemovalCount)
+          break;
+        string parentId = GetBranchId(parent.Item1);
+        if (!removed.Add(parentId))
+          continue;
+        removedCount++;
+        foreach (var descendant in GetDescendants(parent.Item1, allTopBranches))
+        {
+          if (removed.Add(GetBranchId(descendant)))
+            removedCount++;
+        }
+      }
+    }
+
+    private void RemovePhase12Branches(List<Tuple<Curve, bool, int>> allTopBranches,
+                                       HashSet<string> removed,
+                                       Random random)
+    {
+      var available = allTopBranches
+                          .Where(branch => !removed.Contains(GetBranchId(branch.Item1)) &&
+                                           branch.Item3 > 2)
+                          .ToList();
+      int totalTarget = (int)(allTopBranches.Count * 0.60);
+      int additionalNeeded = totalTarget - removed.Count;
+      if (additionalNeeded <= 0)
+        return;
+
+      var candidates = available.Where(branch => branch.Item3 == 3 || branch.Item3 == 4).ToList();
+      if (candidates.Count < 2)
+        candidates = available;
+
+      int parentCount = Math.Min(2, Math.Min(candidates.Count, (additionalNeeded + 5) / 6));
+      int removedCount = 0;
+      foreach (var parent in ShuffleCopy(candidates, random).Take(parentCount))
+      {
+        if (removedCount >= additionalNeeded)
+          break;
+        string parentId = GetBranchId(parent.Item1);
+        if (!removed.Add(parentId))
+          continue;
+        removedCount++;
+        foreach (var descendant in GetDescendants(parent.Item1, allTopBranches))
+        {
+          if (removed.Add(GetBranchId(descendant)))
+            removedCount++;
+        }
+      }
+    }
+
+    private static List<T> ShuffleCopy<T>(IEnumerable<T> values, Random random)
+    {
+      var result = values.ToList();
+      for (int i = result.Count - 1; i > 0; i--)
+      {
+        int j = random.Next(i + 1);
+        T current = result[i];
+        result[i] = result[j];
+        result[j] = current;
+      }
+      return result;
+    }
+
+    private static string GetBranchId(Curve curve)
+    {
+      var start = curve.PointAtStart;
+      var end = curve.PointAtEnd;
+      return $"{start.X:F3},{start.Y:F3},{start.Z:F3}-{end.X:F3},{end.Y:F3},{end.Z:F3}";
+    }
+
+    private static List<Curve> GetDescendants(Curve parent,
+                                               List<Tuple<Curve, bool, int>> allTopBranches)
+    {
+      var descendants = new List<Curve>();
+      var queue = new Queue<Curve>();
+      queue.Enqueue(parent);
+      while (queue.Count > 0)
+      {
+        var current = queue.Dequeue();
+        foreach (var branch in allTopBranches)
+        {
+          var child = branch.Item1;
+          if (child != parent && child.PointAtStart.DistanceTo(current.PointAtEnd) < 0.1 &&
+              !descendants.Contains(child))
+          {
+            descendants.Add(child);
+            queue.Enqueue(child);
+          }
+        }
+      }
+      return descendants;
+    }
 
     private bool IsBranchOnLeftSide(Curve branch)
     {
-      // Get the branch's endpoint (or midpoint for better accuracy)
-      Point3d branchEnd = branch.PointAtEnd;
-
-      // Project the branch endpoint onto the plane
-      Point3d projectedPoint = mPln.ClosestPoint(branchEnd);
-
-      // Calculate the vector from plane origin to projected point
+      Point3d projectedPoint = mPln.ClosestPoint(branch.PointAtEnd);
       Vector3d vectorFromOrigin = projectedPoint - mPln.Origin;
-
-      // Check the dot product with the plane's X-axis
-      // Negative dot product = left side (-X), Positive = right side (+X)
-      double dotProduct = Vector3d.Multiply(vectorFromOrigin, mPln.XAxis);
-
-      return dotProduct < 0;  // Left side if negative
+      return Vector3d.Multiply(vectorFromOrigin, mPln.XAxis) < 0;
     }
 
-    // Helper method to calculate branch level based on hierarchy
     private int CalculateBranchLevel(Curve curve)
     {
-      // For top branches, calculate level based on connection hierarchy
-      int level = 2;  // Start at level 2 for first top branches (level 1 is trunk connection)
-
-      // Check if this branch is connected to another top branch (making it a child)
+      int level = 2;
       foreach (var otherBranch in mSubBranch)
       {
         if (otherBranch != curve && curve.PointAtStart.DistanceTo(otherBranch.PointAtEnd) < 0.1)
@@ -868,10 +713,16 @@ namespace BeingAliveLanguage
       }
     }
 
-    // Optional: Method to clear this tree's removal history (useful for reset)
-    public void ClearRemovalHistory()
+    private Random CreateRandom(int phase, int purpose)
     {
-      BranchRemovalTracker.ClearTree(mTreeId);
+      var hash = new StableHash64();
+      hash.Add(mPln.Origin.X).Add(mPln.Origin.Y).Add(mPln.Origin.Z)
+          .Add(mPln.XAxis.X).Add(mPln.XAxis.Y).Add(mPln.XAxis.Z)
+          .Add(mPln.YAxis.X).Add(mPln.YAxis.Y).Add(mPln.YAxis.Z)
+          .Add(mPln.ZAxis.X).Add(mPln.ZAxis.Y).Add(mPln.ZAxis.Z)
+          .Add(mHeight).Add(phase).Add(mBaseAngle).Add(mTopBranchAngle)
+          .Add(mUnitary ? 1 : 0).Add(purpose);
+      return new Random(hash.ToSeed());
     }
 
     // Generate side branches based on the current phase
@@ -926,7 +777,7 @@ namespace BeingAliveLanguage
           double angle = baseAngle * heightBasedAngleFactor;
 
           // Add some random variation for more natural look
-          double randomVariation = (Utils.balRnd.NextDouble() - 0.5) * 10.0;
+          double randomVariation = (mRnd.NextDouble() - 0.5) * 10.0;
           angle += randomVariation;
 
           // Clamp angle to reasonable bounds
@@ -1214,7 +1065,7 @@ namespace BeingAliveLanguage
         var selected = new List<Curve>();
         for (int i = 0; i < branchesPerSide && lowerBranches.Count > 0; i++)
         {
-          int idx = Utils.balRnd.Next(lowerBranches.Count);
+          int idx = mRnd.Next(lowerBranches.Count);
           selected.Add(lowerBranches[idx]);
           lowerBranches.RemoveAt(idx);
         }
@@ -1341,6 +1192,8 @@ namespace BeingAliveLanguage
     private double mTopBranchAngle = 35;  // Angle for top branches (can be overridden)
 
     // curve collection
+    private Random mRnd = new Random(0);
+
     public Curve mCurCanopy_l;
     public Curve mCurCanopy_r;
     public Curve mCurCanopy;
@@ -1359,8 +1212,6 @@ namespace BeingAliveLanguage
     public List<Curve> mNewBornBranch = new List<Curve>();
     public List<Curve> mDebug = new List<Curve>();
 
-    // Tree identifier for persistent tracking
-    private string mTreeId;
   }
 
 }

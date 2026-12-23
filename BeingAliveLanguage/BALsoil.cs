@@ -263,9 +263,9 @@ public class BALsoilDiagramGeneral_RndControl : BALsoilDiagramGeneral {
             "balsoilGeneral_rndControl",
             "Draw a soil map based on the ratio of 3 soil separates, and avoid rock area rocks " +
                 "if rock curves are provided. This component provides additional control on the " +
-                "randomness stage, but only available for the Windows platform. NOTICE: This " +
-                "component does not gurantee the seed stability -- you may get different results " +
-                "even using the same seed.",
+                "randomness stage, but only available for the Windows platform. With a seed of " +
+                "0 or greater, the same inputs give the same result on one platform. A seed " +
+                "below 0 gives a new random result for each solution.",
             "BAL",
             "01::soil") {}
 

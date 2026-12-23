@@ -87,6 +87,7 @@ namespace BeingAliveLanguage
       mPln = pln;
       mGScale = globalScale;
       mTScale = trunkScale;
+      mSeed = seed;
 
       var baseLen = 10;
       mScaledLen = baseLen * mGScale * mTScale;
@@ -108,7 +109,7 @@ namespace BeingAliveLanguage
       Tree3D copy =
           new Tree3D(this.mPln.Clone(),  // Clone the plane
                      this.mGScale, this.mTScale,
-                     this.mRnd.Next(),  // Use a new random seed derived from current random
+                     this.mSeed,
                      this.mBranchRot, this.mId);
 
       // Copy scalar properties
@@ -1201,7 +1202,8 @@ namespace BeingAliveLanguage
       trunkMesh = Mesh.CreateFromCurvePipe(trunkRail, radius, 8, 1, MeshPipeCapStyle.Flat, true);
     }
 
-    Random mRnd = new Random();
+    Random mRnd = new Random(0);
+    private int mSeed;
     bool mBranchRot = false;
 
     // tree core param

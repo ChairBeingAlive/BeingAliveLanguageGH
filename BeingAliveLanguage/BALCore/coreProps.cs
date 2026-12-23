@@ -4,6 +4,7 @@ using Rhino.Geometry;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace BeingAliveLanguage
@@ -227,7 +228,7 @@ namespace BeingAliveLanguage
       if (strIdInside.Count != 0)
       {
         List<Curve> tmpCollection = new List<Curve>();
-        foreach (var s in strIdInside)
+        foreach (var s in strIdInside.OrderBy(id => id, StringComparer.Ordinal))
         {
           var crv = ptMap[s].Item2.ToPolylineCurve();
           tmpCollection.Add(crv);
@@ -248,7 +249,7 @@ namespace BeingAliveLanguage
     public double GetAveRadius()
     {
       double sum = 0;
-      foreach (var it in strIdNeigh)
+      foreach (var it in strIdNeigh.OrderBy(id => id, StringComparer.Ordinal))
       {
         sum += cen.DistanceTo(ptMap[it].Item1);
       }

@@ -8,6 +8,41 @@ using Rhino.Geometry.Intersect;
 
 namespace BeingAliveLanguage
 {
+  internal sealed class StableHash64
+  {
+    private const ulong OffsetBasis = 14695981039346656037UL;
+    private const ulong Prime = 1099511628211UL;
+    private ulong mHash = OffsetBasis;
+
+    public StableHash64 Add(double value)
+    {
+      if (value == 0.0)
+        value = 0.0;
+      AddBits(unchecked((ulong)BitConverter.DoubleToInt64Bits(value)), 8);
+      return this;
+    }
+
+    public StableHash64 Add(int value)
+    {
+      AddBits(unchecked((uint)value), 4);
+      return this;
+    }
+
+    public int ToSeed()
+    {
+      return unchecked((int)(mHash ^ (mHash >> 32)));
+    }
+
+    private void AddBits(ulong value, int byteCount)
+    {
+      for (int i = 0; i < byteCount; i++)
+      {
+        mHash ^= (byte)(value >> (8 * i));
+        mHash *= Prime;
+      }
+    }
+  }
+
   namespace BalCore
   {
     static class SysUtils
@@ -172,21 +207,6 @@ namespace BeingAliveLanguage
 
     static class MathUtils
     {
-      // get the random core
-      public static Random balRnd = new Random(Guid.NewGuid().GetHashCode());
-
-      public static Vector3d GenerateRandomVector3d()
-      {
-        Vector3d randVec = new Vector3d(
-          balRnd.NextDouble() - 0.5,
-          balRnd.NextDouble() - 0.5,
-          balRnd.NextDouble() - 0.5
-          );
-        randVec.Unitize();
-
-        return randVec;
-      }
-
       // remap a number from one range to another
       public static double remap(double val, double originMin, double originMax, double targetMin, double targetMax)
       {
@@ -218,21 +238,6 @@ namespace BeingAliveLanguage
   /// </summary>
   static class Utils
   {
-    // get the random core
-    public static Random balRnd = new Random(Guid.NewGuid().GetHashCode());
-
-    public static Vector3d GenerateRandomVector3d()
-    {
-      Vector3d randVec = new Vector3d(
-        balRnd.NextDouble() - 0.5,
-        balRnd.NextDouble() - 0.5,
-        balRnd.NextDouble() - 0.5
-        );
-      randVec.Unitize();
-
-      return randVec;
-    }
-
     // remap a number from one range to another
     public static double remap(double val, double originMin, double originMax, double targetMin, double targetMax)
     {

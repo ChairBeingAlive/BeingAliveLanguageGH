@@ -26,9 +26,7 @@ namespace BeingAliveLanguage {
         return;
       }
 
-      // v1 dimension quirk: cppUtils receives dim but uses radius dimension 3; v1 gives the same result.
-      const int radiusDimension = 3;
-      outPt = NativeApi.SampleElimination(inPt, generalArea, radiusDimension, num).P.ToList();
+      outPt = NativeApi.SampleElimination(inPt, generalArea, dim, num).P.ToList();
     }
 
     public static void SampleElim(in Rectangle3d bnd,

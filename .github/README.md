@@ -50,6 +50,16 @@ For *Rhino 8*, users can use the embedded `PackageManager` to install the plugin
 Alternatively, users can also download and install the plugin from the Food4Rhino website:
 - [BeingAliveLanguage @ Food4Rhino](https://www.food4rhino.com/en/app/beingalivelanguage)
 
+## Changes from 1.1.0
+
+With a Seed of 0 or more, or without a Seed input, each component now gives the same result for the same inputs, in each Rhino session and in each solution. A Seed below 0 gives a new random result in each solution, as before.
+
+- **Urban Soil** uses its Seed for the selection of the sand, the clay, the biochar and the stones. In 1.1.0 the Seed set only the stone centres, and two solutions with the same Seed were different.
+- **General Soil Separates (RndControl)** and **Urban Soil** compute the sample distance for points in a plane. 1.1.0 used the formula for points in a volume. The point patterns of these two components are thus different from 1.1.0.
+- **Tree_2D** takes the small changes of its branch angles from its inputs (plane, height, phase and angles). In 1.1.0 they changed in each solution. In phase 12 the tree does not depend on an earlier solution in phase 11.
+- **SoilMap2d** and **SoilMap3d** do not depend on the sequence of their input points. If two map points have the same distance to the anchor of a root, **Root_Sectional**, **Root_Planar** and the other root components select the same point in each solution. In 1.1.0 the selected point could change, and the start of a root moved from one solution or session to the next.
+- **SoilMap3d** makes the same sample points for the same soil volume and point count.
+
 ## Changes from 1.0.6
 
 The plug-in now uses GeoSharPlus core 2.1.0. Earlier builds used the `GeoSharPlusNET`, `GeoSharPlusCPP` and `Google.FlatBuffers` assemblies. The new C# core is part of `BeingAliveLanguage.gha`, and the native library is `BalNative.dll` on Windows or `libBalNative.dylib` on macOS.

@@ -42,7 +42,7 @@ namespace BeingAliveLanguage {
       var totalAClay = totalArea * mInfo.rClay;
 
       // we randomize the triangle list's sequence to simulate a random-order Poisson Disk sampling
-      var rnd = mSeed >= 0 ? new Random(mSeed) : Utils.balRnd;
+      var rnd = mSeed >= 0 ? new Random(mSeed) : new Random(Guid.NewGuid().GetHashCode());
 
       var triL = triLOrigin;
       // var triL = triLOrigin.OrderBy(x => rnd.Next()).ToList();
@@ -218,6 +218,7 @@ namespace BeingAliveLanguage {
     /// </summary>
     public void Build(int seed = -1) {
       mSeed = seed;
+      var rnd = seed >= 0 ? new Random(seed) : new Random(Guid.NewGuid().GetHashCode());
 
 #region Sand
       // List<Polyline> sandT = new List<Polyline>();
@@ -226,15 +227,8 @@ namespace BeingAliveLanguage {
       var totalASand = totalArea * rSand;
 
       if (totalASand > 0) {
-        // sand
-        var triCen = postSandT.Select(x => (x[0] + x[1] + x[2]) / 3).ToList();
-        Utils.CreateCentreMap(postSandT, out cenMap);
-
-        // sand
         var numSand = (int)Math.Round(postSandT.Count * rSand);
-        cppUtils.SampleElim(triCen, sBase.bnd.Area, 2, numSand, out List<Point3d> outSandCen);
-        sandT = outSandCen.Select(x => cenMap[Utils.PtString(x)].Item2).ToList();
-        sandT = postSandT.OrderBy(x => Guid.NewGuid()).Take(numSand).ToList();
+        sandT = RandomTake(postSandT, numSand, rnd);
 
         postSandT = sBase.soilT.Except(sandT).ToList();
       }
@@ -248,7 +242,7 @@ namespace BeingAliveLanguage {
       var postStoneT = preStoneT;
 
       if (rStone.Sum() > 0) {
-        postStoneT = PickAndCluster(preStoneT, rStone, szStone);
+        postStoneT = PickAndCluster(preStoneT, rStone, szStone, rnd);
       }
 #endregion
 
@@ -257,7 +251,7 @@ namespace BeingAliveLanguage {
       var postClayT = postStoneT;
       if (totalAclay > 0) {
         var numClay = (int)Math.Round(lv3T.Count * rClay);
-        clayT = postStoneT.OrderBy(x => Guid.NewGuid()).Take(numClay).ToList();
+        clayT = RandomTake(postStoneT, numClay, rnd);
         postClayT = postStoneT.Except(clayT).ToList();
       }
 
@@ -265,7 +259,7 @@ namespace BeingAliveLanguage {
       var postBiocharT = postClayT;
       if (totalABiochar > 0) {
         var numBiochar = (int)Math.Round(lv3T.Count * rBiochar);
-        biocharT = postClayT.OrderBy(x => Guid.NewGuid()).Take(numBiochar).ToList();
+        biocharT = RandomTake(postClayT, numBiochar, rnd);
         postBiocharT = postClayT.Except(biocharT).ToList();
       }
 
@@ -296,7 +290,7 @@ namespace BeingAliveLanguage {
     /// 3. Collect the rest triangle for clay, biochar, etc.
     /// </summary>
     public List<Polyline> PickAndCluster(in List<Polyline> polyIn, List<double> ratioLst,
-                                         List<double> szLst) {
+                                         List<double> szLst, Random random) {
       var curPln = sBase.pln;
       var singleTriA = Utils.triArea(polyIn[0]);
 
@@ -407,10 +401,7 @@ namespace BeingAliveLanguage {
 
       // idx list, used for randomize sequence when growing stone
       var stoneIndices = Enumerable.Range(0, stoneCol.Count).ToList();
-      stoneIndices = stoneIndices
-                         .OrderBy(
-                             _ => Guid.NewGuid())
-                         .ToList();
+      Shuffle(stoneIndices, random);
 
       while (!areaReached) {
         // the recordArea is used to guarantee that when stoneTypeArea cannot expand to targetArea,
@@ -453,10 +444,7 @@ namespace BeingAliveLanguage {
           }
         }
         // randomize the stone list for the next iteration
-        stoneIndices = stoneIndices
-                           .OrderBy(
-                               _ => Guid.NewGuid())
-                           .ToList();
+        Shuffle(stoneIndices, random);
 
         // stone cannot expand anymore
         if (recordArea == stoneTypeArea.Sum())
@@ -469,7 +457,8 @@ namespace BeingAliveLanguage {
       // stoneCollection: for debugging, collection of small-triangle in each stone cluster
       // stoneCollection = new List<List<Polyline>>();
       stoneCol.ForEach(x => {
-        x.T = x.strIdInside.Select(id => cenMap[id].Item2).ToList();  // optional
+        x.T = x.strIdInside.OrderBy(id => id, StringComparer.Ordinal)
+                            .Select(id => cenMap[id].Item2).ToList();  // optional
                                                                       // stoneCollection.Add(x.T);
 
         x.MakeBoolean();
@@ -478,9 +467,27 @@ namespace BeingAliveLanguage {
 
       // todo: make correct set boolean of restPoly
       //  add back the rest neighbouring triangle of the stone to the main collection
-      var restPoly = allTriCenStr.Except(pickedTriCenStr).Select(id => cenMap[id].Item2).ToList();
+      var restPoly = allTriCenStr.Except(pickedTriCenStr)
+                                 .OrderBy(id => id, StringComparer.Ordinal)
+                                 .Select(id => cenMap[id].Item2)
+                                 .ToList();
 
       return restPoly;
+    }
+
+    private static List<T> RandomTake<T>(IEnumerable<T> source, int count, Random random) {
+      var shuffled = source.ToList();
+      Shuffle(shuffled, random);
+      return shuffled.Take(Math.Max(0, Math.Min(count, shuffled.Count))).ToList();
+    }
+
+    private static void Shuffle<T>(IList<T> values, Random random) {
+      for (int i = values.Count - 1; i > 0; i--) {
+        int j = random.Next(i + 1);
+        T current = values[i];
+        values[i] = values[j];
+        values[j] = current;
+      }
     }
 
     public void CollectAll(out List<Polyline> allT) {
@@ -517,7 +524,7 @@ namespace BeingAliveLanguage {
 
       // Calculate total area
       double totalArea = 0;
-      foreach (var id in tempSet) {
+      foreach (var id in tempSet.OrderBy(key => key, StringComparer.Ordinal)) {
         if (cenMap.ContainsKey(id))
           totalArea += Utils.triArea(cenMap[id].Item2);
       }
@@ -525,7 +532,7 @@ namespace BeingAliveLanguage {
       // Estimate perimeter by counting boundary edges
       // A boundary edge is one where the neighboring triangle is NOT in the set
       int boundaryEdgeCount = 0;
-      foreach (var id in tempSet) {
+      foreach (var id in tempSet.OrderBy(key => key, StringComparer.Ordinal)) {
         if (!nbMap.ContainsKey(id))
           continue;
         foreach (var neighbor in nbMap[id]) {
@@ -538,7 +545,8 @@ namespace BeingAliveLanguage {
       // Use first triangle to estimate edge length
       double edgeLength = 1.0;
       if (cenMap.Count > 0) {
-        var firstTri = cenMap.Values.First().Item2;
+        var firstTri = cenMap.OrderBy(entry => entry.Key, StringComparer.Ordinal)
+                             .First().Value.Item2;
         edgeLength = firstTri[0].DistanceTo(firstTri[1]);
       }
       double perimeter = boundaryEdgeCount * edgeLength;
@@ -564,7 +572,7 @@ namespace BeingAliveLanguage {
       double bestCompactness = -1;
       double bestDistance = double.MaxValue;
 
-      foreach (var candidateId in candidates) {
+      foreach (var candidateId in candidates.OrderBy(id => id, StringComparer.Ordinal)) {
         if (pickedTriangles.Contains(candidateId))
           continue;
 

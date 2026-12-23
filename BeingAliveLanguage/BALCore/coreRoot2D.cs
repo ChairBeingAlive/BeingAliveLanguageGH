@@ -4,7 +4,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace BeingAliveLanguage {
 class RootSectional {
@@ -45,21 +44,20 @@ class RootSectional {
 
     // init random class and down vec
     mSeed = seed;
-    mRnd = mSeed >= 0 ? new Random(mSeed) : Utils.balRnd;
+    mRnd = mSeed >= 0 ? new Random(mSeed) : new Random(Guid.NewGuid().GetHashCode());
     mDownDir = -mSoilMap.mPln.YAxis;
 
     // init scoreMap
-    Parallel.ForEach(mSoilMap.kdMap, pt => { scoreMap.TryAdd(pt.Value, 0); });
+    foreach (var pt in mSoilMap.kdMap)
+      scoreMap.TryAdd(pt.Value, 0);
 
     // this.envToggle = envToggle;
     // this.envDist = envRange;
     // this.envAtt = envAtt;
     // this.envRep = envRep;
 
-#if DEBUG
     // debug
     DebugStore.Clear();
-#endif
   }
 
   private bool RootDensityCheck(Point3d pt) {

@@ -10,7 +10,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using BeingAliveLanguage.BalCore;
 
@@ -65,7 +64,7 @@ namespace BeingAliveLanguage {
       var sMap = new SoilMap2d(pln);
 
       // detecting the goo type and add it to the corresponding container
-      Parallel.ForEach(inputGeo, goo => {
+      foreach (var goo in inputGeo) {
         if (goo.CastTo<Point3d>(out Point3d p))
           conPt.Add(p);
 
@@ -85,7 +84,7 @@ namespace BeingAliveLanguage {
 
         else if (goo.CastTo<Rectangle3d>(out Rectangle3d c))
           conPoly.Add(c.ToPolyline());
-      });
+      }
 
       sMap.BuildMap(conPt, conPoly);
       sMap.BuildBound();
@@ -172,13 +171,19 @@ namespace BeingAliveLanguage {
 #endregion
 
       BoundingBox bbox = soilVol.GetBoundingBox(true);
+      double soilVolume = soilVol.Volume();
       List<Point3d> points = new List<Point3d>();
+      var seedHash = new StableHash64();
+      seedHash.Add(bbox.Min.X).Add(bbox.Min.Y).Add(bbox.Min.Z)
+              .Add(bbox.Max.X).Add(bbox.Max.Y).Add(bbox.Max.Z)
+              .Add(soilVolume).Add(parNum);
+      var random = new Random(seedHash.ToSeed());
 
       // Generate points inside the soil volume
       for (int i = 0; i < parNum * 10; i++) {
-        double x = Utils.balRnd.NextDouble() * (bbox.Max.X - bbox.Min.X) + bbox.Min.X;
-        double y = Utils.balRnd.NextDouble() * (bbox.Max.Y - bbox.Min.Y) + bbox.Min.Y;
-        double z = Utils.balRnd.NextDouble() * (bbox.Max.Z - bbox.Min.Z) + bbox.Min.Z;
+        double x = random.NextDouble() * (bbox.Max.X - bbox.Min.X) + bbox.Min.X;
+        double y = random.NextDouble() * (bbox.Max.Y - bbox.Min.Y) + bbox.Min.Y;
+        double z = random.NextDouble() * (bbox.Max.Z - bbox.Min.Z) + bbox.Min.Z;
 
         Point3d pt = new Point3d(x, y, z);
         if (soilVol.IsPointInside(pt, 0.001, false))
@@ -186,7 +191,7 @@ namespace BeingAliveLanguage {
       }
 
       // Eliminate until the `parNum` is reached
-      cppUtils.SampleElim(points, soilVol.Volume(), 3, parNum, out List<Point3d> resPt);
+      cppUtils.SampleElim(points, soilVolume, 3, parNum, out List<Point3d> resPt);
 
       // build the map
       var sMap3d = new SoilMap3d(mPln);
@@ -569,14 +574,13 @@ namespace BeingAliveLanguage {
       }
       DA.GetData("Disperse", ref disperse);
 
-      ConcurrentBag<string> ptKey = new ConcurrentBag<string>();
       var ptSet = new HashSet<string>();
-      Parallel.ForEach(inLine, ln => {
+      foreach (var ln in inLine) {
         var key = Utils.PtString(ln.PointAt(0), 4) + Utils.PtString(ln.PointAt(1), 4);
         if (ptSet.Add(key)) {
           cleanLine.Add(ln);
         }
-      });
+      }
 
       var omTree = new GH_Structure<GH_Line>();
 
@@ -645,10 +649,10 @@ namespace BeingAliveLanguage {
         // HashSet<string> allTriCenStr = new HashSet<string>(cenMap.Keys);
         HashSet<string> neighbourTriCen = new HashSet<string>();
 
-        Parallel.ForEach(cleanLine, ln => {
+        foreach (var ln in cleanLine) {
           var crv = ln.ToNurbsCurve();
           if (crv == null)
-            return;
+            continue;
 
           crv.DivideByCount(6, true, out Point3d[] pts);
           foreach (var p in pts) {
@@ -657,7 +661,7 @@ namespace BeingAliveLanguage {
 
             foreach (var r in res) neighbourTriCen.Add(Utils.PtString(r.Value));
           }
-        });
+        }
 
         // for debugging parallel computation
         // foreach (var ln in cleanLine)
@@ -684,7 +688,8 @@ namespace BeingAliveLanguage {
             filteredCen.Add(c);
         }
 
-        var triOuter = filteredCen.Select(x => cenMap[x].Item2).ToList();
+        var triOuter = filteredCen.OrderBy(x => x, StringComparer.Ordinal)
+                                  .Select(x => cenMap[x].Item2).ToList();
         var triInner = triOuter.Select(x => Utils.OffsetTri(x.Duplicate(), 1 - sInfo.saturation));
 
         var omRes = triOuter.Zip(triInner, (triO, triI) => Utils.createOM(triO, triI, 7)).ToList();
@@ -1240,10 +1245,9 @@ namespace BeingAliveLanguage {
         var tInfo = tInfoList[i];
         var lastInfo = mLastTreeInfoList[i];
         
-        if (lastInfo.phase != tInfo.phase) return true;
-        if (Math.Abs(lastInfo.unitLen - tInfo.unitLen) > 1e-6) return true;
-        if (lastInfo.seed != tInfo.seed) return true;
-        if (lastInfo.pln.Origin.DistanceTo(tInfo.pln.Origin) > 1e-6) return true;
+        if (lastInfo.phase != tInfo.phase || lastInfo.height != tInfo.height ||
+            lastInfo.radius != tInfo.radius || lastInfo.unitLen != tInfo.unitLen ||
+            lastInfo.seed != tInfo.seed || !SamePlane(lastInfo.pln, tInfo.pln)) return true;
       }
       
       // Check if explorer toggle changed
@@ -1253,6 +1257,15 @@ namespace BeingAliveLanguage {
       if (mLastSoilMap != sMap3d) return true;
       
       return false;
+    }
+
+    private static bool SamePlane(Plane first, Plane second) {
+      return first.Origin.X == second.Origin.X && first.Origin.Y == second.Origin.Y &&
+             first.Origin.Z == second.Origin.Z && first.XAxis.X == second.XAxis.X &&
+             first.XAxis.Y == second.XAxis.Y && first.XAxis.Z == second.XAxis.Z &&
+             first.YAxis.X == second.YAxis.X && first.YAxis.Y == second.YAxis.Y &&
+             first.YAxis.Z == second.YAxis.Z && first.ZAxis.X == second.ZAxis.X &&
+             first.ZAxis.Y == second.ZAxis.Y && first.ZAxis.Z == second.ZAxis.Z;
     }
 
     /// <summary>
