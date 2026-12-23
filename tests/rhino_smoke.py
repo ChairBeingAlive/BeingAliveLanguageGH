@@ -740,6 +740,63 @@ def main():
             "phase 12 after phase 11 versus a fresh phase 12 tree",
         )
 
+    def top_branch_rows(solution, height):
+        rows = []
+        for curve in solution.values(3):
+            start, end = curve.PointAtStart, curve.PointAtEnd
+            rows.append(tuple(
+                value / height for value in (start.X, start.Y, start.Z, end.X, end.Y, end.Z)
+            ))
+        return rows
+
+    def expect_same_rows(actual, expected, what, tolerance=1e-9):
+        gsp.expect_equal(len(actual), len(expected), what + ": the row count")
+        left = list(actual)
+        for row in expected:
+            match = next(
+                (
+                    index for index, other in enumerate(left)
+                    if all(abs(a - b) <= tolerance for a, b in zip(row, other))
+                ),
+                None,
+            )
+            gsp.expect(match is not None, f"{what}: no row is equal to {row}")
+            left.pop(match)
+
+    def check_tree_2d_scale():
+        # The top branches of phases 9 and 10 have no random part, so a tree is the same at each
+        # model scale. The test for "this branch starts at the end of that branch" used a fixed
+        # distance of 0.1. With it, a tree of height 1 had 30 top branches in phase 9, not 62,
+        # and Rhino stopped in phase 10.
+        for phase, count in ((9, 62), (10, 126)):
+            reference = top_branch_rows(make_tree_2d(30.0, phase), 30.0)
+            gsp.expect_equal(len(reference), count, f"phase {phase} top branch count")
+            for height in (0.05, 1.0, 3.0, 300.0):
+                expect_same_rows(
+                    top_branch_rows(make_tree_2d(height, phase), height),
+                    reference,
+                    f"top branches of phase {phase} at height {height}, divided by the height",
+                )
+
+    def check_tree_2d_branch_removal():
+        # Phases 10 to 12 compute the level of each top branch, and phases 11 and 12 remove
+        # branches with all their descendants. Each top branch that stays must start at the top
+        # of the trunk or at the end of a top branch that stays.
+        for height in (0.05, 1.0, 10.0):
+            for phase in (10, 11, 12):
+                solved = make_tree_2d(height, phase)
+                top = solved.values(3)
+                what = f"height {height}, phase {phase}"
+                gsp.expect(len(top) > 0, what + ": the tree has no top branch")
+                ends = [curve.PointAtEnd for curve in top]
+                ends.append(solved.values(0)[0].PointAtEnd)
+                for index, curve in enumerate(top):
+                    start = curve.PointAtStart
+                    gsp.expect(
+                        any(start.DistanceTo(end) <= 1e-9 * height for end in ends),
+                        f"{what}: top branch {index} does not start at the trunk or at a branch",
+                    )
+
     def check_tree_root_2d():
         soil_map = soil_map_2d()
         # Tree Root 2D draws the basic roots if the soil grid unit is 0.05 to 0.15 of the tree
@@ -1001,6 +1058,8 @@ def main():
     report.run("Root Organic Matter: segmented lines", check_root_organic_matter)
     report.run("Tree 2D: trunk, canopy and tree info", check_tree_2d)
     report.run("Tree 2D phase 12: output does not depend on earlier phases", check_tree_2d_phase_history)
+    report.run("Tree 2D: the top branches do not depend on the model scale", check_tree_2d_scale)
+    report.run("Tree 2D phases 10 to 12: small trees end, and no branch loses its parent", check_tree_2d_branch_removal)
     report.run("Tree Root 2D: tree info and soil map connection", check_tree_root_2d)
     report.run("Tree 3D Composer: fixed-seed tree curves", check_tree_3d_composer)
     report.run("Tree 3D Renderer: tree curves and info", check_tree_3d_renderer)

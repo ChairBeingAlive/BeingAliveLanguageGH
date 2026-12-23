@@ -290,8 +290,7 @@ namespace BeingAliveLanguage
         bool isTip = true;
         foreach (var otherBranch in allTopBranches)
         {
-          if (branch != otherBranch &&
-              otherBranch.PointAtStart.DistanceTo(branch.PointAtEnd) < 0.1)
+          if (StartsAtEndOf(otherBranch, branch))
           {
             isTip = false;
             break;
@@ -477,7 +476,9 @@ namespace BeingAliveLanguage
       foreach (var curve in mSubBranch_l.Concat(mSubBranch_r))
         allTopBranches.Add(Tuple.Create(curve, IsBranchOnLeftSide(curve), CalculateBranchLevel(curve)));
 
-      var removed = new HashSet<string>();
+      // The set holds the branch objects. A key made from coordinates with three decimals
+      // was the same for different branches of a small tree.
+      var removed = new HashSet<Curve>(ReferenceEqualityComparer.Instance);
       if (stage4Phase == 1)
         RemovePhase11Branches(allTopBranches, removed, CreateRandom(11, 1));
       else if (stage4Phase == 2)
@@ -488,12 +489,12 @@ namespace BeingAliveLanguage
       }
 
       mSubBranch_l = allTopBranches
-                         .Where(branch => !removed.Contains(GetBranchId(branch.Item1)) &&
+                         .Where(branch => !removed.Contains(branch.Item1) &&
                                           IsBranchOnLeftSide(branch.Item1))
                          .Select(branch => branch.Item1)
                          .ToList();
       mSubBranch_r = allTopBranches
-                         .Where(branch => !removed.Contains(GetBranchId(branch.Item1)) &&
+                         .Where(branch => !removed.Contains(branch.Item1) &&
                                           !IsBranchOnLeftSide(branch.Item1))
                          .Select(branch => branch.Item1)
                          .ToList();
@@ -501,7 +502,7 @@ namespace BeingAliveLanguage
     }
 
     private void RemovePhase11Branches(List<Tuple<Curve, bool, int>> allTopBranches,
-                                       HashSet<string> removed,
+                                       HashSet<Curve> removed,
                                        Random random)
     {
       var branchesByLevel = allTopBranches
@@ -520,24 +521,23 @@ namespace BeingAliveLanguage
       {
         if (removedCount >= targetRemovalCount)
           break;
-        string parentId = GetBranchId(parent.Item1);
-        if (!removed.Add(parentId))
+        if (!removed.Add(parent.Item1))
           continue;
         removedCount++;
         foreach (var descendant in GetDescendants(parent.Item1, allTopBranches))
         {
-          if (removed.Add(GetBranchId(descendant)))
+          if (removed.Add(descendant))
             removedCount++;
         }
       }
     }
 
     private void RemovePhase12Branches(List<Tuple<Curve, bool, int>> allTopBranches,
-                                       HashSet<string> removed,
+                                       HashSet<Curve> removed,
                                        Random random)
     {
       var available = allTopBranches
-                          .Where(branch => !removed.Contains(GetBranchId(branch.Item1)) &&
+                          .Where(branch => !removed.Contains(branch.Item1) &&
                                            branch.Item3 > 2)
                           .ToList();
       int totalTarget = (int)(allTopBranches.Count * 0.60);
@@ -555,13 +555,12 @@ namespace BeingAliveLanguage
       {
         if (removedCount >= additionalNeeded)
           break;
-        string parentId = GetBranchId(parent.Item1);
-        if (!removed.Add(parentId))
+        if (!removed.Add(parent.Item1))
           continue;
         removedCount++;
         foreach (var descendant in GetDescendants(parent.Item1, allTopBranches))
         {
-          if (removed.Add(GetBranchId(descendant)))
+          if (removed.Add(descendant))
             removedCount++;
         }
       }
@@ -580,17 +579,11 @@ namespace BeingAliveLanguage
       return result;
     }
 
-    private static string GetBranchId(Curve curve)
-    {
-      var start = curve.PointAtStart;
-      var end = curve.PointAtEnd;
-      return $"{start.X:F3},{start.Y:F3},{start.Z:F3}-{end.X:F3},{end.Y:F3},{end.Z:F3}";
-    }
-
-    private static List<Curve> GetDescendants(Curve parent,
-                                               List<Tuple<Curve, bool, int>> allTopBranches)
+    private List<Curve> GetDescendants(Curve parent,
+                                        List<Tuple<Curve, bool, int>> allTopBranches)
     {
       var descendants = new List<Curve>();
+      var found = new HashSet<Curve>(ReferenceEqualityComparer.Instance) { parent };
       var queue = new Queue<Curve>();
       queue.Enqueue(parent);
       while (queue.Count > 0)
@@ -599,8 +592,7 @@ namespace BeingAliveLanguage
         foreach (var branch in allTopBranches)
         {
           var child = branch.Item1;
-          if (child != parent && child.PointAtStart.DistanceTo(current.PointAtEnd) < 0.1 &&
-              !descendants.Contains(child))
+          if (StartsAtEndOf(child, current) && found.Add(child))
           {
             descendants.Add(child);
             queue.Enqueue(child);
@@ -610,6 +602,16 @@ namespace BeingAliveLanguage
       return descendants;
     }
 
+    // A branch is a child of a second branch if it starts at the end point of that branch.
+    // The tolerance scales with the tree. A fixed distance of 0.1 made near branches of a small
+    // tree (branch lengths below 0.1) children of each other: the results changed with the
+    // model scale, and the level calculation did not end.
+    private bool StartsAtEndOf(Curve child, Curve parent)
+    {
+      return !ReferenceEquals(child, parent) &&
+             child.PointAtStart.DistanceTo(parent.PointAtEnd) < mHeight * 1e-6;
+    }
+
     private bool IsBranchOnLeftSide(Curve branch)
     {
       Point3d projectedPoint = mPln.ClosestPoint(branch.PointAtEnd);
@@ -617,16 +619,20 @@ namespace BeingAliveLanguage
       return Vector3d.Multiply(vectorFromOrigin, mPln.XAxis) < 0;
     }
 
+    // The level of a top branch: 2 for a branch at the trunk, and 1 more for each branch
+    // between it and the trunk. The walk toward the trunk stops after as many steps as there
+    // are branches, so it ends for each input.
     private int CalculateBranchLevel(Curve curve)
     {
       int level = 2;
-      foreach (var otherBranch in mSubBranch)
+      Curve current = curve;
+      for (int step = 0; step < mSubBranch.Count; step++)
       {
-        if (otherBranch != curve && curve.PointAtStart.DistanceTo(otherBranch.PointAtEnd) < 0.1)
-        {
-          level = Math.Max(level, CalculateBranchLevel(otherBranch) + 1);
+        Curve parent = mSubBranch.FirstOrDefault(other => StartsAtEndOf(current, other));
+        if (parent == null)
           break;
-        }
+        level++;
+        current = parent;
       }
 
       return level;
