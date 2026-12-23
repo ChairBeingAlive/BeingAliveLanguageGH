@@ -461,7 +461,8 @@ public class BALsoilDiagramUrban : GspComponent {
                         "No urban stone contains sand and stone simultaneously.");
       return;
     }
-    if (rSand + rClay + rBiochar + rOM + rStone.Sum() != 1) {
+    // A sum such as 0.3 + 0.4 + 0.2 + 0.1 is not exactly 1 in floating point.
+    if (Math.Abs(rSand + rClay + rBiochar + rOM + rStone.Sum() - 1) > 1e-4) {
       AddRuntimeMessage(
           GH_RuntimeMessageLevel.Error,
           $"Ratio of all contents need to sum up to 1. Current value is {rSand + rClay + rBiochar + rOM + rStone.Sum()}");

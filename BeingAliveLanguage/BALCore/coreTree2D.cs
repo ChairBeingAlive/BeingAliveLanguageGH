@@ -40,7 +40,7 @@ namespace BeingAliveLanguage
       if (mHeight <= 0)
         return (false, "The height of the tree needs to be > 0.");
       if (phase > mStage4 || phase <= 0)
-        return (false, "Phase out of range ([1, 13] for tree).");
+        return (false, "Phase out of range ([1, 12] for tree).");
 
       // clear previous data
       ClearTreeData();

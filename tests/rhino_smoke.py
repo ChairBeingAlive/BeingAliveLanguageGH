@@ -403,6 +403,55 @@ def main():
         wrapper_points = [point_key(point) for point in arguments[4]]
         gsp.expect_equal(wrapper_points, points_2, "the point overload with dimension 2")
 
+    def check_soil_urban_stones():
+        # Stones need a sand ratio of 0. This is the only test that runs the stone clusters.
+        solved_base = solve_checked("BALsoilBase", [rectangle(), 6, False])
+        base = solved_base.value(0)
+
+        def inputs(seed):
+            return [base, 0.0, 0.25, 0.25, [0.5], [5.0], 0.0, seed, 0.5]
+
+        first = solve_checked("BALsoilDiagramUrban", inputs(17))
+        second = solve_checked("BALsoilDiagramUrban", inputs(17))
+        other = solve_checked("BALsoilDiagramUrban", inputs(5))
+        gsp.expect_equal(len(first.values(0)), 0, "sand output at a sand ratio of 0")
+        gsp.expect(len(first.values(1)) > 0, "the clay output with stones is empty")
+        gsp.expect(len(first.values(2)) > 0, "the biochar output with stones is empty")
+        for index in (1, 2, 3, 5):
+            check_finite_curves(first.values(index), f"urban soil with stones, output {index}")
+        gsp.expect_equal(
+            ordered_curve_outputs(first, 6),
+            ordered_curve_outputs(second, 6),
+            "the exact ordered Urban Soil outputs with stones for one seed",
+        )
+        gsp.expect(
+            ordered_curve_outputs(first, 6) != ordered_curve_outputs(other, 6),
+            "a second seed gave the same Urban Soil outputs with stones",
+        )
+
+    def check_soil_urban_ratio_sum():
+        # 0.3 + 0.4 + 0.2 + 0.1 is 0.9999999999999999 in floating point. The component compared
+        # the sum with 1 exactly and gave an error for these ratios.
+        base = soil_base().value(0)
+        solved = solve_checked(
+            "BALsoilDiagramUrban", [base, 0.3, 0.4, 0.2, [0.0], [2.0], 0.1, 17, 0.5]
+        )
+        gsp.expect(len(solved.values(5)) > 0, "Urban Soil with ratios 0.3, 0.4, 0.2, 0.1 is empty")
+        wrong = plugin.solve(
+            "BALsoilDiagramUrban", [base, 0.3, 0.4, 0.2, [0.0], [2.0], 0.2, 17, 0.5]
+        )
+        gsp.expect_equal(len(wrong.errors), 1, "the error count for ratios with the sum 1.1")
+
+    def check_tree_2d_phase_range():
+        for phase in (0, 13):
+            solved = plugin.solve("BALtree2d", [[geometry.Plane.WorldXY], [10.0], [phase], [35.0], [95.0]])
+            gsp.expect_equal(
+                solved.errors, ["Phase out of range ([1, 12] for tree)."],
+                f"the error of Tree_2D for phase {phase}",
+            )
+        for phase in (1, 12):
+            make_tree_2d(10.0, phase)
+
     def check_soil_water():
         base = soil_base().value(0)
         info = soil_info()
@@ -1043,6 +1092,8 @@ def main():
     report.run("General Soil: fixed-seed triangle classes", check_general_soil)
     report.run("General Soil RndControl: fixed-seed native sampling", check_general_soil_randomness_control)
     report.run("Urban Soil: seed 17 repeats and a new seed changes output", check_soil_urban)
+    report.run("Urban Soil with stones: one seed repeats and a new seed changes output", check_soil_urban_stones)
+    report.run("Urban Soil: ratios with a floating-point sum of 1 are valid", check_soil_urban_ratio_sum)
     report.run("SampleElim: the point overload uses its dimension", check_sample_dimension)
     report.run("Soil Water: triangle count and saturation output", check_soil_water)
     report.run("Soil Interior Organic Matter: lines and density", check_soil_organic_inner)
@@ -1058,6 +1109,7 @@ def main():
     report.run("Root Organic Matter: segmented lines", check_root_organic_matter)
     report.run("Tree 2D: trunk, canopy and tree info", check_tree_2d)
     report.run("Tree 2D phase 12: output does not depend on earlier phases", check_tree_2d_phase_history)
+    report.run("Tree 2D: phases 1 to 12 are valid", check_tree_2d_phase_range)
     report.run("Tree 2D: the top branches do not depend on the model scale", check_tree_2d_scale)
     report.run("Tree 2D phases 10 to 12: small trees end, and no branch loses its parent", check_tree_2d_branch_removal)
     report.run("Tree Root 2D: tree info and soil map connection", check_tree_root_2d)
