@@ -395,7 +395,9 @@ namespace BeingAliveLanguage
       // we need to add a virtual branch on the top to match the same branching mechanism as the
       // side branches
       var topNode = new BranchNode3D(mAllNode.Count, auxPhaseS1, mBaseNode.mBranch[0].PointAtEnd);
-      topNode.AddBranchAlong(mPln.ZAxis * 0.01);
+      // The length follows the global scale. With a fixed length, the top of a small tree was
+      // too high: the top branches start at the end of this branch.
+      topNode.AddBranchAlong(mPln.ZAxis * 0.01 * mGScale);
       topNode.flagBranchSplit.Add(true);
       topNode.ToggleSplitable();
 

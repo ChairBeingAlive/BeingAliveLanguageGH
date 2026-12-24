@@ -162,6 +162,13 @@ def main():
         gsp.expect(len(solved.values(1)) > 0, "the soil base has no triangles")
         return solved
 
+    def soil_base_for_scale(scale, resolution=6):
+        solved = solve_checked(
+            "BALsoilBase", [rectangle(4.0 * scale, 4.0 * scale), resolution, False]
+        )
+        gsp.expect(len(solved.values(1)) > 0, "the scaled soil base has no triangles")
+        return solved
+
     def soil_info(sand=0.4, silt=0.3, clay=0.3):
         return solve_checked("BALsoilAnalysis", [sand, silt, clay]).value(0)
 
@@ -226,6 +233,69 @@ def main():
                     for index in range(33)
                 )
         return ("curve", float(curve.GetLength()), start, end, low, high, polyline_points)
+
+    def curve_corner_points(curve):
+        key = curve_key(curve)
+        if key[0] == "line":
+            return [key[1], key[2]]
+        points = key[-1]
+        if points and isinstance(points[0], tuple) and len(points[0]) == 3:
+            return list(points)
+        raise AssertionError("the output curve does not have polyline corner points")
+
+    def expect_scaled_curve_points(actual, reference, output_index, scale, what):
+        gsp.expect_equal(
+            actual.paths(output_index), reference.paths(output_index), what + ": the paths"
+        )
+        actual_curves = actual.values(output_index)
+        reference_curves = reference.values(output_index)
+        gsp.expect_equal(
+            len(actual_curves), len(reference_curves), what + ": the item count"
+        )
+        for item_index, (curve, reference_curve) in enumerate(
+            zip(actual_curves, reference_curves)
+        ):
+            points = curve_corner_points(curve)
+            reference_points = curve_corner_points(reference_curve)
+            gsp.expect_equal(
+                len(points), len(reference_points),
+                f"{what}: item {item_index} corner count",
+            )
+            for point_index, (point, reference_point) in enumerate(
+                zip(points, reference_points)
+            ):
+                for axis, (value, reference_value) in enumerate(
+                    zip(point, reference_point)
+                ):
+                    gsp.expect(
+                        abs(value / scale - reference_value) <= 1e-6,
+                        f"{what}: item {item_index} corner {point_index} axis {axis} "
+                        f"differs by more than 1e-6",
+                    )
+
+    def triangle_angles(curve):
+        points = curve_corner_points(curve)[:3]
+
+        def distance(a, b):
+            return math.sqrt(sum((left - right) ** 2 for left, right in zip(a, b)))
+
+        side_a = distance(points[1], points[2])
+        side_b = distance(points[2], points[0])
+        side_c = distance(points[0], points[1])
+
+        def angle(opposite, adjacent_a, adjacent_b):
+            cosine = (adjacent_a ** 2 + adjacent_b ** 2 - opposite ** 2) / (
+                2 * adjacent_a * adjacent_b
+            )
+            return math.acos(max(-1.0, min(1.0, cosine)))
+
+        return sorted(
+            [
+                angle(side_a, side_b, side_c),
+                angle(side_b, side_a, side_c),
+                angle(side_c, side_a, side_b),
+            ]
+        )
 
     def curve_signatures(solution, output_index):
         return [curve_key(curve) for curve in solution.values(output_index)]
@@ -328,6 +398,101 @@ def main():
         )
         check_finite_curves(first.values(3), "general soil triangle")
 
+    def check_general_soil_scale():
+        info = soil_info()
+        reference = general_soil(soil_base_for_scale(1.0).value(0), info, 31)
+        reference_counts = [len(reference.values(index)) for index in range(4)]
+
+        def centroid_keys(solution, output_index, scale):
+            keys = []
+            for curve in solution.values(output_index):
+                points = curve_corner_points(curve)[:3]
+                keys.append(
+                    tuple(
+                        round(sum(point[axis] for point in points) / 3.0 / scale, 6)
+                        for axis in range(3)
+                    )
+                )
+            return keys
+
+        reference_centroids = [
+            centroid_keys(reference, index, 1.0) for index in range(4)
+        ]
+        for scale in (0.001, 0.01, 1.0, 100.0):
+            solved = general_soil(soil_base_for_scale(scale).value(0), info, 31)
+            counts = [len(solved.values(index)) for index in range(4)]
+            gsp.expect_equal(counts, reference_counts, f"general soil counts at scale {scale}")
+            for index in range(4):
+                gsp.expect_equal(
+                    centroid_keys(solved, index, scale),
+                    reference_centroids[index],
+                    f"general soil output {index} centroids at scale {scale}",
+                )
+
+    def check_organic_helpers_skip_bad_polygons():
+        base = soil_base_for_scale(1.0).value(0)
+
+        def polyline(coordinates):
+            result = geometry.Polyline()
+            for x, y, z in coordinates:
+                result.Add(geometry.Point3d(x, y, z))
+            return result
+
+        original = polyline(
+            [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 0.0)]
+        )
+        offset = polyline(
+            [(0.1, 0.1, 0.0), (0.8, 0.1, 0.0), (0.1, 0.8, 0.0), (0.1, 0.1, 0.0)]
+        )
+        short = polyline(
+            [(2.0, 2.0, 0.0), (2.1, 2.0, 0.0), (2.0, 2.0, 0.0)]
+        )
+
+        def polyline_list(*items):
+            result = gsp.System.Collections.Generic.List[geometry.Polyline]()
+            for item in items:
+                result.Add(item)
+            return result
+
+        def line_keys(lines):
+            return [curve_key(line) for line in lines]
+
+        urban_valid = plugin.call_static(
+            "Utils", "GenOrganicMatterUrban", base, polyline_list(original),
+            polyline_list(offset), 0.1
+        )
+        urban_short = plugin.call_static(
+            "Utils", "GenOrganicMatterUrban", base,
+            polyline_list(original, short), polyline_list(offset, short), 0.1
+        )
+        urban_missing_offset = plugin.call_static(
+            "Utils", "GenOrganicMatterUrban", base,
+            polyline_list(original, short), polyline_list(offset), 0.1
+        )
+        urban_extra_offset = plugin.call_static(
+            "Utils", "GenOrganicMatterUrban", base,
+            polyline_list(original), polyline_list(offset, short), 0.1
+        )
+        gsp.expect(len(urban_valid) > 0, "the valid urban organic matter polygon made no lines")
+        expected_urban = line_keys(urban_valid)
+        gsp.expect_equal(line_keys(urban_short), expected_urban, "urban organic matter short polygon")
+        gsp.expect_equal(
+            line_keys(urban_missing_offset), expected_urban, "urban organic matter missing offset"
+        )
+        gsp.expect_equal(
+            line_keys(urban_extra_offset), expected_urban, "urban organic matter extra offset"
+        )
+
+        biochar_valid = plugin.call_static(
+            "Utils", "GenOrganicMatterBiochar", base, polyline_list(offset)
+        )
+        biochar_short = plugin.call_static(
+            "Utils", "GenOrganicMatterBiochar", base, polyline_list(offset, short)
+        )
+        gsp.expect_equal(
+            line_keys(biochar_short), line_keys(biochar_valid), "biochar organic matter short polygon"
+        )
+
     def check_general_soil_randomness_control():
         base = soil_base().value(0)
         info = soil_info()
@@ -374,6 +539,67 @@ def main():
                 for index in range(6)),
             "a second urban soil seed did not change any output",
         )
+
+    def check_soil_urban_scale():
+        def urban_soil(scale):
+            base = soil_base_for_scale(scale).value(0)
+            return solve_checked(
+                "BALsoilDiagramUrban",
+                [base, 0.3, 0.4, 0.2, [0.0], [2.0], 0.1, 17, 0.5],
+            )
+
+        reference = urban_soil(1.0)
+        reference_counts = [len(reference.values(index)) for index in range(6)]
+        for scale in (0.01, 0.1, 1.0, 10.0, 1000.0):
+            solved = urban_soil(scale)
+            counts = [len(solved.values(index)) for index in range(6)]
+            gsp.expect_equal(counts, reference_counts, f"urban soil counts at scale {scale}")
+            for index in range(6):
+                expect_scaled_curve_points(
+                    solved, reference, index, scale, f"urban soil output {index} at scale {scale}"
+                )
+            gsp.expect(
+                len(solved.values(4)) > 0,
+                f"urban soil organic matter has no lines at scale {scale}",
+            )
+
+    def check_soil_urban_offset_angles():
+        base = soil_base_for_scale(1.0).value(0)
+        solved = solve_checked(
+            "BALsoilDiagramUrban", [base, 0.3, 0.4, 0.2, [0.0], [2.0], 0.1, 17, 0.5]
+        )
+        expected_angles = (
+            sorted([math.pi / 3.0, math.pi / 3.0, math.pi / 3.0]),
+            sorted([math.pi / 6.0, math.pi / 3.0, math.pi / 2.0]),
+        )
+        for output_index in (0, 1, 2):
+            for item_index, curve in enumerate(solved.values(output_index)):
+                actual_angles = triangle_angles(curve)
+                angle_error = min(
+                    max(abs(actual - expected) for actual, expected in zip(actual_angles, wanted))
+                    for wanted in expected_angles
+                )
+                gsp.expect(
+                    angle_error <= 1e-6,
+                    f"urban soil output {output_index} triangle {item_index} has an unexpected shape",
+                )
+
+    def check_soil_urban_stones_scale():
+        for scale in (0.1, 1.0, 10.0):
+            base = soil_base_for_scale(scale).value(0)
+            solved = plugin.solve(
+                "BALsoilDiagramUrban",
+                [base, 0.0, 0.25, 0.25, [0.5], [5.0], 0.0, 17, 0.5],
+            )
+            gsp.expect_equal(solved.errors, [], f"urban soil stone errors at scale {scale}")
+            for output_index in (0, 1, 2, 3, 5):
+                for item_index, curve in enumerate(solved.values(output_index)):
+                    points = curve_corner_points(curve)
+                    gsp.expect(
+                        len(points) >= 3,
+                        f"urban soil output {output_index} curve {item_index} has fewer than "
+                        f"three corners at scale {scale}",
+                    )
 
     def check_sample_dimension():
         points = gsp.System.Collections.Generic.List[geometry.Point3d]()
@@ -869,12 +1095,12 @@ def main():
 
     tree_wrapper_type = plugin.find_type("Tree3DWrapper")
 
-    def compose_tree(plane=None, seed=29):
+    def compose_tree(plane=None, seed=29, global_scale=1.0, phase=6):
         if plane is None:
             plane = geometry.Plane.WorldXY
         solved = solve_checked(
             "BALtree3dComposer",
-            [plane, 1.0, 1.0, 50.0, 35.0, 6, seed, False, 0, "bal-smoke"],
+            [plane, global_scale, 1.0, 50.0, 35.0, phase, seed, False, 0, "bal-smoke"],
         )
         return gsp.System.Activator.CreateInstance(
             tree_wrapper_type,
@@ -907,6 +1133,26 @@ def main():
             ordered_curve_outputs(second_render, 3),
             "the fixed-seed 3D tree curves",
         )
+
+    def check_tree_3d_composer_phase_range():
+        for phase in (0, -1):
+            solved = plugin.solve(
+                "BALtree3dComposer",
+                [geometry.Plane.WorldXY, 1.0, 1.0, 50.0, 35.0, phase, 29, False, 0, ""],
+            )
+            gsp.expect_equal(
+                solved.errors,
+                ["Phase should be at least 1."],
+                f"Tree 3D Composer error for phase {phase}",
+            )
+            gsp.expect_equal(solved.warnings, [], f"Tree 3D Composer warnings for phase {phase}")
+            gsp.expect(
+                all(value is None for value in solved.values(0)),
+                f"Tree 3D Composer gave a tree for phase {phase}",
+            )
+
+        phase_one = compose_tree(seed=29, phase=1)
+        gsp.expect(phase_one.IsValid, "Tree 3D Composer returned no phase 1 tree")
 
     def check_tree_3d_renderer():
         wrapper = compose_tree(seed=29)
@@ -952,20 +1198,103 @@ def main():
         )
 
     def check_tree_energy_canopy():
-        rendered = render_tree(compose_tree(seed=29))
-        trunks = rendered.values(0)
-        branches = rendered.values(1) + rendered.values(2)
-        gsp.expect(len(branches) > 0, "3D tree has no branch input for the energy canopy")
-        inputs = [trunks, [1.0], branches]
-        solved = solve_checked("BALtreeEnergyCanopy", inputs)
-        repeated = solve_checked("BALtreeEnergyCanopy", inputs)
-        meshes = solved.values(0)
-        gsp.expect_equal(len(meshes), 1, "energy canopy mesh count")
-        gsp.expect(meshes[0].Faces.Count > 0, "energy canopy mesh has no faces")
+        def make_canopy(scale, phase):
+            rendered = render_tree(
+                compose_tree(seed=29, global_scale=scale, phase=phase)
+            )
+            trunks = rendered.values(0)
+            branches = rendered.values(1) + rendered.values(2)
+            gsp.expect(len(branches) > 0, "3D tree has no branch input for the energy canopy")
+            solved = solve_checked("BALtreeEnergyCanopy", [trunks, [scale], branches])
+            meshes = solved.values(0)
+            gsp.expect_equal(len(meshes), 1, f"energy canopy mesh count at scale {scale}")
+            gsp.expect(meshes[0].Faces.Count > 0, f"energy canopy has no faces at scale {scale}")
+            gsp.expect(meshes[0].IsValid, f"energy canopy is invalid at scale {scale}")
+            return rendered, branches, solved, meshes[0]
+
+        def scaled_box(box, scale):
+            values = (box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z)
+            return tuple(value / scale for value in values)
+
+        phase6_first = make_canopy(1.0, 6)
+        phase6_repeated = make_canopy(1.0, 6)
         gsp.expect_equal(
-            ordered_mesh_output(solved, 0),
-            ordered_mesh_output(repeated, 0),
-            "the exact ordered 3D tree energy canopy output",
+            ordered_mesh_output(phase6_first[2], 0),
+            ordered_mesh_output(phase6_repeated[2], 0),
+            "the exact repeated phase 6 energy canopy mesh at scale 1",
+        )
+        # Without a trunk, the canopy is the convex hull of the branch end points: its bounding
+        # box is the box of these points. The tree follows the global scale, so the box divided
+        # by the scale is the same for each scale. The scale 1 tree of each phase comes first.
+        rendered_by_case = {}
+        hull_reference = {}
+        for scale, phase in (
+            (1.0, 2), (1.0, 6), (0.01, 2), (0.01, 6), (0.001, 6), (100.0, 2)
+        ):
+            rendered, branches, solved, _ = make_canopy(scale, phase)
+            rendered_by_case[(scale, phase)] = (rendered, branches, solved)
+            hulls = solve_checked("BALtreeEnergyCanopy", [None, None, branches]).values(0)
+            gsp.expect_equal(len(hulls), 1, f"branch hull count at scale {scale}, phase {phase}")
+            gsp.expect(hulls[0].IsValid, f"branch hull is invalid at scale {scale}, phase {phase}")
+            point_box = geometry.BoundingBox.Empty
+            for curve in branches:
+                point_box.Union(curve.PointAtStart)
+                point_box.Union(curve.PointAtEnd)
+            hull_bounds = scaled_box(hulls[0].GetBoundingBox(True), scale)
+            point_bounds = scaled_box(point_box, scale)
+            reference = hull_reference.setdefault(phase, hull_bounds)
+            for index in range(6):
+                gsp.expect(
+                    abs(hull_bounds[index] - point_bounds[index]) <= 1e-9,
+                    f"phase {phase} at scale {scale}: hull box coordinate {index} is "
+                    f"{hull_bounds[index]}, and the branch points give {point_bounds[index]}",
+                )
+                gsp.expect(
+                    abs(hull_bounds[index] - reference[index]) <= 1e-6,
+                    f"phase {phase} at scale {scale}: hull box coordinate {index} is "
+                    f"{hull_bounds[index]}, and scale 1 gives {reference[index]}",
+                )
+
+        rendered, branches, _ = rendered_by_case[(1.0, 2)]
+        no_trunk = solve_checked("BALtreeEnergyCanopy", [None, None, branches])
+        invalid_radius = plugin.solve(
+            "BALtreeEnergyCanopy", [rendered.values(0), [0.0], branches]
+        )
+        gsp.expect_equal(invalid_radius.errors, [], "canopy error for a zero trunk radius")
+        gsp.expect_equal(
+            len(invalid_radius.warnings), 1, "canopy warning count for a zero trunk radius"
+        )
+        gsp.expect(
+            "branch hull only" in invalid_radius.warnings[0],
+            "zero trunk radius did not report the branch hull fallback",
+        )
+        gsp.expect_equal(
+            [mesh_key(mesh) for mesh in invalid_radius.values(0)],
+            [mesh_key(mesh) for mesh in no_trunk.values(0)],
+            "zero trunk radius did not use the branch hull",
+        )
+
+        flat_branches = [
+            geometry.LineCurve(
+                geometry.Point3d(0.0, 0.0, 0.0), geometry.Point3d(1.0, 0.0, 0.0)
+            ),
+            geometry.LineCurve(
+                geometry.Point3d(0.0, 0.0, 0.0), geometry.Point3d(0.0, 1.0, 0.0)
+            ),
+            geometry.LineCurve(
+                geometry.Point3d(1.0, 0.0, 0.0), geometry.Point3d(0.0, 1.0, 0.0)
+            ),
+        ]
+        flat = plugin.solve("BALtreeEnergyCanopy", [None, None, flat_branches])
+        gsp.expect_equal(flat.errors, [], "canopy errors for flat branches")
+        gsp.expect_equal(len(flat.warnings), 1, "canopy warning count for flat branches")
+        gsp.expect(
+            "no canopy mesh" in flat.warnings[0],
+            "flat branches did not report the missing canopy mesh",
+        )
+        gsp.expect(
+            all(value is None for value in flat.values(0)),
+            "flat branches gave a canopy mesh",
         )
 
     def check_tree_root_3d():
@@ -1077,6 +1406,58 @@ def main():
         gsp.expect(len(geometry_values) > 0, class_name + " has no output geometry")
         check_finite_curves(geometry_values, class_name + " geometry")
 
+    def check_organ_small_base_number():
+        plane = geometry.Plane.WorldXY
+        # A Tuft with one organ has that organ and no new organ.
+        tuft = plugin.solve("BALorganTuft", [plane, 1, 1, 1.0])
+        gsp.expect_equal(tuft.errors, [], "Tuft errors for a base number of 1")
+        gsp.expect_equal(tuft.warnings, [], "Tuft warnings for a base number of 1")
+        gsp.expect_equal(tuft.value(0), "active", "Tuft state for a base number of 1")
+        gsp.expect_equal(
+            [len(tuft.values(index)) for index in range(1, 6)], [1, 0, 2, 0, 3],
+            "Tuft output counts for a base number of 1",
+        )
+        # A Cushion draws its organs in pairs: with a base number of 1 it has no organ in the
+        # phases 1 and 2, and one pair in phase 3.
+        no_organ = (
+            "The cushion has no organ in this phase. Use a base number of 3 or more, "
+            "or a later phase."
+        )
+        for phase in (1, 2):
+            cushion = plugin.solve("BALorganCushion", [plane, 1, phase, 1.0])
+            gsp.expect_equal(cushion.errors, [], f"Cushion errors in phase {phase}")
+            gsp.expect_equal(cushion.warnings, [no_organ], f"Cushion warning in phase {phase}")
+            gsp.expect_equal(
+                [len(cushion.values(index)) for index in range(1, 6)], [0, 0, 0, 0, 0],
+                f"Cushion output counts for a base number of 1 in phase {phase}",
+            )
+        cushion = solve_checked("BALorganCushion", [plane, 1, 3, 1.0])
+        gsp.expect_equal(len(cushion.values(1)), 2, "Cushion organs for a base number of 1 in phase 3")
+        gsp.expect_equal(len(cushion.values(5)), 3, "Cushion root lines in phase 3")
+        # Ground Runner, Rhizome and Creeping Shoot have the same rule for a symmetric organ.
+        for name in ("BALorganGroundRunner", "BALorganRhizome", "BALorganCreepingShoot"):
+            solved = plugin.solve(name, [plane, 1, 1, 1.0, True])
+            gsp.expect_equal(solved.errors, [], f"{name} errors for a base number of 1")
+            gsp.expect_equal(solved.value(0), "active", f"{name} state for a base number of 1")
+        # No base number and phase of this range gives an error.
+        for name in ("BALorganTuft", "BALorganCushion"):
+            for count in (1, 3, 5):
+                for phase in range(9):
+                    solved = plugin.solve(name, [plane, count, phase, 1.0])
+                    gsp.expect_equal(
+                        solved.errors, [], f"{name} errors for base number {count}, phase {phase}"
+                    )
+        for name in ("BALorganGroundRunner", "BALorganRhizome", "BALorganCreepingShoot"):
+            for count in (1, 3, 5):
+                for phase in range(9):
+                    for symmetric in (True, False):
+                        solved = plugin.solve(name, [plane, count, phase, 1.0, symmetric])
+                        gsp.expect_equal(
+                            solved.errors, [],
+                            f"{name} errors for base number {count}, phase {phase}, "
+                            f"symmetric {symmetric}",
+                        )
+
     def check_debug():
         plugin.call_static("DebugStore", "Clear")
         solved = solve_checked("BALdebug", [])
@@ -1090,9 +1471,29 @@ def main():
     report.run("Soil Analysis: ratio and water thresholds", check_soil_analysis)
     report.run("Soil Base: triangle grid and unit length", check_soil_base)
     report.run("General Soil: fixed-seed triangle classes", check_general_soil)
+    report.run(
+        "General Soil: the triangle classes do not depend on the model scale",
+        check_general_soil_scale,
+    )
+    report.run(
+        "Urban Soil organic matter helpers skip short and unmatched polygons",
+        check_organic_helpers_skip_bad_polygons,
+    )
     report.run("General Soil RndControl: fixed-seed native sampling", check_general_soil_randomness_control)
     report.run("Urban Soil: seed 17 repeats and a new seed changes output", check_soil_urban)
+    report.run(
+        "Urban Soil: the result does not depend on the model scale",
+        check_soil_urban_scale,
+    )
+    report.run(
+        "Urban Soil: each offset triangle has the shape of its soil triangle",
+        check_soil_urban_offset_angles,
+    )
     report.run("Urban Soil with stones: one seed repeats and a new seed changes output", check_soil_urban_stones)
+    report.run(
+        "Urban Soil with stones: small and large models give no error",
+        check_soil_urban_stones_scale,
+    )
     report.run("Urban Soil: ratios with a floating-point sum of 1 are valid", check_soil_urban_ratio_sum)
     report.run("SampleElim: the point overload uses its dimension", check_sample_dimension)
     report.run("Soil Water: triangle count and saturation output", check_soil_water)
@@ -1114,9 +1515,16 @@ def main():
     report.run("Tree 2D phases 10 to 12: small trees end, and no branch loses its parent", check_tree_2d_branch_removal)
     report.run("Tree Root 2D: tree info and soil map connection", check_tree_root_2d)
     report.run("Tree 3D Composer: fixed-seed tree curves", check_tree_3d_composer)
+    report.run(
+        "Tree 3D Composer: a phase below 1 gives an error",
+        check_tree_3d_composer_phase_range,
+    )
     report.run("Tree 3D Renderer: tree curves and info", check_tree_3d_renderer)
     report.run("Forest Interaction: two separated trees", check_tree_interaction)
-    report.run("Tree Energy Canopy: mesh from rendered branches", check_tree_energy_canopy)
+    report.run(
+        "Tree Energy Canopy: small trees and flat branch sets",
+        check_tree_energy_canopy,
+    )
     report.run("Tree Root 3D: fixed-seed root curves", check_tree_root_3d)
     report.run("Climate Hydraulic Balance: monthly invariants", check_climate_etp)
     report.run("Climate Gaussen: monthly labels and curves", check_gaussen)
@@ -1131,6 +1539,7 @@ def main():
     report.run("Organ Succulent Plant: active state and geometry", lambda: check_organ("BALorganSucculentPlant"))
     report.run("Organ Tap Root: active state and geometry", lambda: check_organ("BALorganTapRoot"))
     report.run("Organ Tuft: active state and geometry", lambda: check_organ("BALorganTuft"))
+    report.run("Organs with a base number: a base number of 1", check_organ_small_base_number)
     report.run("Debug: empty store outputs", check_debug)
     report.run("a native failure appears as a component error", check_native_failure)
 

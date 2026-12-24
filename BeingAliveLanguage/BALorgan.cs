@@ -226,8 +226,10 @@ public class BALorganTuft : BALorganBase {
       }
 
       if (mActive) {
-        exiOrganLst = geoCol.GetRange(0, geoCol.Count - 2);
-        newOrganLst = geoCol.GetRange(geoCol.Count - 2, 2);
+        // The two outer organs are new. With one organ (base number 1), no organ is new.
+        int newCount = geoCol.Count >= 2 ? 2 : 0;
+        exiOrganLst = geoCol.GetRange(0, geoCol.Count - newCount);
+        newOrganLst = geoCol.GetRange(geoCol.Count - newCount, newCount);
       } else {
         exiOrganLst = geoCol;
       }
@@ -487,8 +489,10 @@ public class BALorganGroundRunner : BALorganBase {
       }
 
       if (mActive) {
-        exiOrganLst = geoCol.GetRange(0, geoCol.Count - 2);
-        newOrganLst = geoCol.GetRange(geoCol.Count - 2, 2);
+        // The two outer organs are new. With one organ (base number 1), no organ is new.
+        int newCount = geoCol.Count >= 2 ? 2 : 0;
+        exiOrganLst = geoCol.GetRange(0, geoCol.Count - newCount);
+        newOrganLst = geoCol.GetRange(geoCol.Count - newCount, newCount);
       } else {
         exiOrganLst = geoCol;
       }
@@ -677,8 +681,10 @@ public class BALorganCreepingShoot : BALorganBase {
       geoCol.Add(newGeoLastSegMirror);
 
       if (mActive) {
-        exiOrganLst = geoCol.GetRange(0, geoCol.Count - 2);
-        newOrganLst = geoCol.GetRange(geoCol.Count - 2, 2);
+        // The two outer organs are new. With one organ (base number 1), no organ is new.
+        int newCount = geoCol.Count >= 2 ? 2 : 0;
+        exiOrganLst = geoCol.GetRange(0, geoCol.Count - newCount);
+        newOrganLst = geoCol.GetRange(geoCol.Count - newCount, newCount);
       } else {
         exiOrganLst = geoCol;
       }
@@ -773,6 +779,9 @@ public class BALorganCushion : BALorganBase {
     mDisSurfaceRatio = 1;
     mSym = true;
   }
+
+  private const string NoOrganMessage =
+      "The cushion has no organ in this phase. Use a base number of 3 or more, or a later phase.";
 
   protected override System.Drawing.Bitmap Icon => Properties.Resources.balOrganCushion;
   public override Guid ComponentGuid => new Guid("4df84657-3f92-46b1-a5f8-ecd9ca5ce269");
@@ -916,9 +925,14 @@ public class BALorganCushion : BALorganBase {
       }
     }
 
-    // Root: no matter active/inactive
-    var root0 = DrawGrassOrRoot(exiOrganLst[0].PointAtStart, -mPln.YAxis, 3, mScale, mRadius * 3.5);
-    rootLst.AddRange(root0);
+    // Root: no matter active/inactive. A cushion draws its organs in pairs. With fewer than
+    // 2 organs in total (base number 1 in phase 1 or 2, or a phase below 1) it has no curve.
+    if (exiOrganLst.Count == 0) {
+      AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, NoOrganMessage);
+    } else {
+      rootLst.AddRange(
+          DrawGrassOrRoot(exiOrganLst[0].PointAtStart, -mPln.YAxis, 3, mScale, mRadius * 3.5));
+    }
 
     DA.SetDataList("ExistingOrgan", exiOrganLst);
     DA.SetDataList("NewOrgan", newOrganLst);

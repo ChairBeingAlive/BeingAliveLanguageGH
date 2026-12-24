@@ -13,28 +13,39 @@ public static class ClipperUtils {
     Transform toLocal = Transform.ChangeBasis(Plane.WorldXY, pln);
     Transform toWorld = Transform.ChangeBasis(pln, Plane.WorldXY);
 
-    // ! 2. convert rhino polyline to clipper paths, remove last point
-    List<double> polyInArray = new List<double>();
-    for (int i = 0; i < polyIn.Count - 1; i++) {
-      // pln.RemapToPlaneSpace(polyIn[i], out Point3d p2d);
-      Point3d p2d = polyIn[i];
-      p2d.Transform(toLocal);
+    var corners = polyIn.Take(Math.Max(0, polyIn.Count - 1)).ToList();
+    if (corners.Count < 3)
+      return new Polyline();
 
-      polyInArray.Add(p2d.X);
-      polyInArray.Add(p2d.Y);
+    var localCorners = new List<Point3d>(corners.Count);
+    foreach (var corner in corners) {
+      var local = corner;
+      local.Transform(toLocal);
+      localCorners.Add(local);
+    }
+
+    var origin = localCorners[0];
+    var cen = new Point3d(
+        origin.X + localCorners.Sum(x => x.X - origin.X) / localCorners.Count,
+        origin.Y + localCorners.Sum(x => x.Y - origin.Y) / localCorners.Count,
+        origin.Z + localCorners.Sum(x => x.Z - origin.Z) / localCorners.Count);
+    var aveR = localCorners.Average(x => x.DistanceTo(cen));
+    if (aveR == 0.0 || !double.IsFinite(aveR))
+      return new Polyline();
+
+    // Center and scale each path before Clipper applies its fixed precision.
+    var polyInArray = new List<double>(localCorners.Count * 2);
+    foreach (var corner in localCorners) {
+      polyInArray.Add((corner.X - cen.X) / aveR);
+      polyInArray.Add((corner.Y - cen.Y) / aveR);
     }
 
     var polyPath = new PathsD();
     polyPath.Add(Clipper.MakePath(polyInArray.ToArray()));
 
-    // ! 3. offset
-    var refinedPolyln = polyIn.Take(polyIn.Count() - 1).ToList();
-    var cen = refinedPolyln.Aggregate(new Point3d(), (x, y) => x + y) / refinedPolyln.Count;
-    var aveR = refinedPolyln.Select(x => x.DistanceTo(cen)).ToList().Sum() / refinedPolyln.Count;
-    var dis = -(1 - ratio) * aveR * 0.5;
-
-    var res =
-        Clipper.InflatePaths(polyPath, dis, JoinType.Miter, EndType.Polygon, Math.Abs(dis) * 10);
+    var distance = -(1 - ratio) * 0.5;
+    var res = Clipper.InflatePaths(
+        polyPath, distance, JoinType.Miter, EndType.Polygon, Math.Abs(distance) * 10, precision: 8);
 
     if (res.Count == 0)
       return new Polyline();
@@ -43,7 +54,10 @@ public static class ClipperUtils {
     // ! 4. convert back, add last point
     var polyOut = new List<Point3d>();
     for (int i = 0; i < resOut.Count; i++) {
-      var pt = new Point3d(resOut[i].x, resOut[i].y, 0);
+      var pt = new Point3d(
+          cen.X + resOut[i].x * aveR,
+          cen.Y + resOut[i].y * aveR,
+          cen.Z);
       pt.Transform(toWorld);
 
       polyOut.Add(pt);

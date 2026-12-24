@@ -413,9 +413,9 @@ namespace BeingAliveLanguage
         return;
       }
 
-      if (phase < 0)
+      if (phase < 1)
       {
-        AddRuntimeMessage(GH_RuntimeMessageLevel.Error, "Phase should be non-negative.");
+        AddRuntimeMessage(GH_RuntimeMessageLevel.Error, "Phase should be at least 1.");
         return;
       }
 
@@ -838,14 +838,11 @@ namespace BeingAliveLanguage
       #region input check
 
       // var plnLst = new List<Plane>();
-      if (!DA.GetDataTree("Trunk", out GH_Structure<GH_Curve> trunckCol))
-      {
-        return;
-      }
-      if (!DA.GetDataTree("TrunkRadius", out GH_Structure<GH_Number> trunckRadiiCol))
-      {
-        return;
-      }
+      if (!DA.GetDataTree("Trunk", out GH_Structure<GH_Curve> trunckCol) || trunckCol == null)
+        trunckCol = new GH_Structure<GH_Curve>();
+      if (!DA.GetDataTree("TrunkRadius", out GH_Structure<GH_Number> trunckRadiiCol) ||
+          trunckRadiiCol == null)
+        trunckRadiiCol = new GH_Structure<GH_Number>();
       if (!DA.GetDataTree("Branch", out GH_Structure<GH_Curve> branchCol))
       {
         return;
@@ -854,16 +851,32 @@ namespace BeingAliveLanguage
       // Check if there is only one element in trunkRadiiCol
       if (trunckRadiiCol.PathCount == 1)
       {
-        var singleRadius = trunckRadiiCol.get_Branch(0)[0] as GH_Number;
-        trunckRadiiCol = new GH_Structure<GH_Number>();
-        for (int i = 0; i < trunckCol.PathCount; i++)
+        var radiusBranch = trunckRadiiCol.get_Branch(0);
+        if (radiusBranch != null && radiusBranch.Count > 0)
         {
-          trunckRadiiCol.Append(singleRadius, new GH_Path(i));
+          var singleRadius = radiusBranch[0] as GH_Number;
+          var expandedRadii = new GH_Structure<GH_Number>();
+          for (int i = 0; i < trunckCol.PathCount; i++)
+          {
+            var trunkPath = trunckCol.Paths[i];
+            var trunkBranch = trunckCol.get_Branch(trunkPath);
+            if (singleRadius != null && trunkBranch != null && trunkBranch.Count > 0)
+              expandedRadii.Append(singleRadius, new GH_Path(i));
+          }
+          trunckRadiiCol = expandedRadii;
         }
       }
 
+      int trunkPathCount = 0;
+      foreach (var trunkPath in trunckCol.Paths)
+      {
+        var trunkBranch = trunckCol.get_Branch(trunkPath);
+        if (trunkBranch != null && trunkBranch.Count > 0)
+          trunkPathCount++;
+      }
+
       // Check if the path count of branchCol matches that of trunckCol
-      if (branchCol.PathCount != trunckCol.PathCount)
+      if (trunkPathCount > 0 && branchCol.PathCount != trunkPathCount)
       {
         AddRuntimeMessage(GH_RuntimeMessageLevel.Error,
                           "The path count of Branch does not match the path count of Trunk.");
@@ -890,19 +903,39 @@ namespace BeingAliveLanguage
         });
 
         var brMesh = BalCore.MeshUtils.CreateCvxHull(brPtCol);
-
-        Mesh energyMesh = new Mesh();
-        if (trunckCol.PathExists(pth))
+        if (brMesh == null)
         {
-          var trCrv = trunckCol.get_Branch(pth)[0] as GH_Curve;
-          var trR = trunckRadiiCol.get_Branch(pth)[0] as GH_Number;
-
-          var trunkMesh = BalCore.MeshUtils.CreateCylinderMesh(trCrv.Value, trR.Value);
-          energyMesh = BalCore.MeshUtils.MergeMeshes(ref brMesh, ref trunkMesh);
+          AddRuntimeMessage(
+              GH_RuntimeMessageLevel.Warning,
+              $"Branch path {pth}: the branch points are in one plane or at one location, so this tree has no canopy mesh.");
+          continue;
         }
-        else
+
+        Mesh energyMesh = brMesh;
+        var trunkBranch = trunckCol.PathExists(pth) ? trunckCol.get_Branch(pth) : null;
+        if (trunkBranch != null && trunkBranch.Count > 0)
         {
-          energyMesh = brMesh;
+          var trCrv = trunkBranch[0] as GH_Curve;
+          var radiusBranch = trunckRadiiCol.PathExists(pth)
+              ? trunckRadiiCol.get_Branch(pth)
+              : null;
+          var trR = radiusBranch != null && radiusBranch.Count > 0
+              ? radiusBranch[0] as GH_Number
+              : null;
+
+          Mesh trunkMesh = trCrv == null || trR == null
+              ? null
+              : BalCore.MeshUtils.CreateCylinderMesh(trCrv.Value, trR.Value);
+          if (trunkMesh == null)
+          {
+            AddRuntimeMessage(
+                GH_RuntimeMessageLevel.Warning,
+                $"Branch path {pth}: the trunk curve or radius is invalid, so the canopy uses the branch hull only.");
+          }
+          else
+          {
+            energyMesh = BalCore.MeshUtils.MergeMeshes(ref brMesh, ref trunkMesh);
+          }
         }
 
         // Energy Canopy

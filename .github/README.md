@@ -50,6 +50,16 @@ For *Rhino 8*, users can use the embedded `PackageManager` to install the plugin
 Alternatively, users can also download and install the plugin from the Food4Rhino website:
 - [BeingAliveLanguage @ Food4Rhino](https://www.food4rhino.com/en/app/beingalivelanguage)
 
+## Changes from 1.2.0
+
+- **Organ_Tuft**, **Organ_Rhizome** and **Organ_GroundRunner** with a base number of 1 give their one organ in an active phase. In 1.2.0, a symmetric organ with a base number of 1 gave an exception in phase 1.
+- **Organ_Cushion** gives a warning and no geometry if it has no organ yet: with a base number of 1 in the phases 1 and 2. In 1.2.0 it gave an exception.
+- **Tree_3D_Composer** gives an error message for a phase below 1. In 1.2.0, phase 0 gave an exception.
+- **Tree_3D_Composer** makes a tree whose shape does not depend on the global scale. In 1.2.0, one branch at the top of the trunk had a fixed length of 0.01 model units. A tree with a global scale of 0.01 was thus up to 20 percent too high. A tree with a global scale of 1 does not change.
+- **Tree Energy Canopy** gives a mesh for small trees. In 1.2.0, a tree with a global scale of 0.01 could give an exception. Without a trunk input, the canopy is the hull of the branches. Branch points in one plane give a warning and no mesh.
+- **General Soil Separates**, **General Soil Separates (RndControl)** and **Urban Soil** make a number of soil triangles that does not depend on the model scale. In 1.2.0, a soil rectangle of 0.04 by 0.04 gave 234 clay triangles where a rectangle of 4 by 4 gave 305. The results for a rectangle of 4 by 4 do not change.
+- **Urban Soil** makes exact offset polygons. In 1.2.0, each coordinate of an offset polygon was rounded to 0.01 model units. The offset triangles thus did not have the shape of their soil triangles, and a soil rectangle of 0.8 by 0.8 or smaller gave an exception. The offset polygons are different from 1.2.0 for each model size. A stone outline without area has no offset polygon (1.2.0 made a quad for it), and the component gives a remark with the number of these outlines.
+
 ## Changes from 1.1.0
 
 With a Seed of 0 or more, or without a Seed input, each component now gives the same result for the same inputs, in each Rhino session and in each solution. A Seed below 0 gives a new random result in each solution, as before.

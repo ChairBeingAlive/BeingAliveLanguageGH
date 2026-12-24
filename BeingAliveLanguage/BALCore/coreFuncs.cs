@@ -61,17 +61,53 @@ namespace BeingAliveLanguage
       // create a convex hull mesh from a list of points
       public static Mesh CreateCvxHull(in List<Point3d> inPt)
       {
-        var cvxPt = inPt.Select(p =>
-                        new DefaultVertex { Position = new[] { p.X, p.Y, p.Z } }).ToList();
+        if (inPt == null || inPt.Count == 0)
+          return null;
+
+        double minX = inPt.Min(p => p.X);
+        double minY = inPt.Min(p => p.Y);
+        double minZ = inPt.Min(p => p.Z);
+        double maxX = inPt.Max(p => p.X);
+        double maxY = inPt.Max(p => p.Y);
+        double maxZ = inPt.Max(p => p.Z);
+        double sizeX = maxX - minX;
+        double sizeY = maxY - minY;
+        double sizeZ = maxZ - minZ;
+        double largestSide = Math.Max(sizeX, Math.Max(sizeY, sizeZ));
+        if (!(largestSide > 0.0) || !double.IsFinite(largestSide))
+          return null;
+
+        var boxCenter = new Point3d(
+            minX + sizeX * 0.5, minY + sizeY * 0.5, minZ + sizeZ * 0.5);
+        var cvxPt = new List<DefaultVertex>(inPt.Count);
+        var originalPoints = new Dictionary<DefaultVertex, Point3d>();
+        foreach (var point in inPt)
+        {
+          var vertex = new DefaultVertex
+          {
+            Position = new[]
+            {
+              (point.X - boxCenter.X) / largestSide,
+              (point.Y - boxCenter.Y) / largestSide,
+              (point.Z - boxCenter.Z) / largestSide
+            }
+          };
+          cvxPt.Add(vertex);
+          originalPoints.Add(vertex, point);
+        }
 
         var mesh = new Mesh();
         var hull = ConvexHull.Create(cvxPt).Result;
+        if (hull == null)
+          return null;
+
         var convexHullVertices = hull.Points.ToArray();
 
         foreach (var pt in hull.Points)
         {
-          double[] pos = pt.Position;
-          mesh.Vertices.Add(new Point3d(pos[0], pos[1], pos[2]));
+          if (!originalPoints.TryGetValue(pt, out var originalPoint))
+            return null;
+          mesh.Vertices.Add(originalPoint);
         }
 
         foreach (var f in hull.Faces)
@@ -95,7 +131,7 @@ namespace BeingAliveLanguage
       /// <returns></returns>
       public static Mesh CreateCylinderMesh(Curve curve, double radius, int segments = 8)
       {
-        if (curve == null || !curve.IsValid || radius <= 0)
+        if (curve == null || !curve.IsValid || !(radius > 0.0) || !double.IsFinite(radius))
           return null;
 
         Mesh cylinderMesh = new Mesh();
@@ -498,7 +534,8 @@ namespace BeingAliveLanguage
     private static void AlignTri(ref Polyline tri, in Plane pln, int type = 0)
     {
       // moveV is different for triUP / triDown
-      bool isTriUp = Math.Abs(Vector3d.Multiply(tri[1] - tri[0], pln.YAxis)) < 1e-5;
+      var edge = tri[1] - tri[0];
+      bool isTriUp = Math.Abs(Vector3d.Multiply(edge, pln.YAxis)) < 1e-5 * edge.Length;
 
       var moveV = 0.5 * (isTriUp ? tri[1] - tri[0] : tri[2] - tri[0]);
 
@@ -717,7 +754,11 @@ namespace BeingAliveLanguage
         var rightAngIdx = -1;
         for (int i = 1; i < 4; i++)
         {
-          if (Math.Abs(Vector3d.Multiply(tri[i] - tri[i - 1], tri[i] - tri[(i + 1) % 3])) < 1e-5)
+          var edgeA = tri[i] - tri[i - 1];
+          var edgeB = tri[i] - tri[(i + 1) % 3];
+          double edgeLengthProduct = edgeA.Length * edgeB.Length;
+          if (edgeLengthProduct > 0.0 &&
+              Math.Abs(Vector3d.Multiply(edgeA, edgeB)) < 1e-5 * edgeLengthProduct)
           {
             rightAngIdx = i;
             break;
@@ -1031,6 +1072,25 @@ namespace BeingAliveLanguage
       return res;
     }
 
+    // Rounds to the nearest integer. A value within 1e-9 of a half goes to the even integer, as
+    // Math.Round does for an exact half. Thus the rounding noise of the value does not select
+    // the result: 52.5 came out as 52 or as 53 when the model scale changed.
+    public static int RoundStable(double value)
+    {
+      double floor = Math.Floor(value);
+      if (Math.Abs(value - floor - 0.5) < 1e-9)
+        return (int)(floor % 2 == 0 ? floor : floor + 1);
+      return (int)Math.Round(value);
+    }
+
+    private static int PolygonCornerCount(Polyline polygon)
+    {
+      int cornerCount = polygon.Count;
+      if (cornerCount > 1 && polygon[0].Equals(polygon[cornerCount - 1]))
+        cornerCount--;
+      return cornerCount;
+    }
+
     //! Main Func: Generate the urban soil organic matter
     public static List<Line> GenOrganicMatterUrban(in SoilBase sBase, in List<Polyline> polyIn, in List<Polyline> polyInOffset, double rOM)
     {
@@ -1040,13 +1100,16 @@ namespace BeingAliveLanguage
 
       // pt# match, then do the generation
       double relOM = Utils.remap(rOM, 0, 0.2, 5, 30);
-      for (int i = 0; i < polyIn.Count; i++)
+      int pairCount = Math.Min(polyIn.Count, polyInOffset.Count);
+      for (int i = 0; i < pairCount; i++)
       {
+        if (polyIn[i] == null || polyInOffset[i] == null ||
+            PolygonCornerCount(polyIn[i]) < 3 || PolygonCornerCount(polyInOffset[i]) < 3)
+          continue;
 
-        int divN = (int)Math.Round(polyIn[i].Length / sBase.unitL * relOM);
+        int divN = RoundStable(polyIn[i].Length / sBase.unitL * relOM);
 
-        // TODO: fix this issue or add warning
-        // polygon pt# doesn't match, ignore 
+        // A polygon whose offset has another number of points gets no lines.
         if (polyIn[i].Count != polyInOffset[i].Count)
           continue;
 
@@ -1065,13 +1128,16 @@ namespace BeingAliveLanguage
 
       List<Line> res = new List<Line>();
 
-      polyT.ForEach(x =>
+      foreach (var x in polyT)
       {
+        if (x == null || PolygonCornerCount(x) < 3)
+          continue;
+
         var cen = (x[0] + x[1] + x[2]) / 3;
         var param = x.ToNurbsCurve().DivideByCount(18, true);
         var og = param.Select(t => new Line(x.PointAt(t), cen)).ToList();
         res.AddRange(og);
-      });
+      }
 
       return res;
     }

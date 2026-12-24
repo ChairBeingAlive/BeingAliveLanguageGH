@@ -498,52 +498,59 @@ public class BALsoilDiagramUrban : GspComponent {
     // var rOffset = Utils.remap(szStone.Sum() / szStone.Count(), 1, 5, 0.97, 0.91);
     // rOffset = 0.6;
 
-    var offsetSandT = urbanS.sandT.Select(x => ClipperUtils.OffsetPolygon(cPln, x, rOffset))
-                          .Where(p => p != null && p.Count > 0)
-                          .ToList();
-    var offsetClayT = urbanS.clayT.Select(x => ClipperUtils.OffsetPolygon(cPln, x, rOffset))
-                          .Where(p => p != null && p.Count > 0)
-                          .ToList();
-    var offsetBiocharT = urbanS.biocharT.Select(x => ClipperUtils.OffsetPolygon(cPln, x, rOffset))
-                             .Where(p => p != null && p.Count > 0)
-                             .ToList();
+    int emptyOffsetCount = 0;
+    Func<IEnumerable<Polyline>, List<(Polyline polygon, Polyline offset)>> offsetPolygons =
+        polygons => {
+          var pairs = new List<(Polyline polygon, Polyline offset)>();
+          foreach (var polygon in polygons) {
+            var offset = ClipperUtils.OffsetPolygon(cPln, polygon, rOffset);
+            if (offset == null || offset.Count == 0) {
+              emptyOffsetCount++;
+              continue;
+            }
+            pairs.Add((polygon, offset));
+          }
+          return pairs;
+        };
 
-    // ! For stone polylines, we need to create a tree structure for storing them
-    // var offsetStoneT = urbanS.stonePoly.Select(x => ClipperUtils.OffsetPolygon(cPln, x,
-    // rOffset)).ToList();
+    var offsetSandPairs = offsetPolygons(urbanS.sandT);
+    var offsetClayPairs = offsetPolygons(urbanS.clayT);
+    var offsetBiocharPairs = offsetPolygons(urbanS.biocharT);
+    var offsetStonePairs = urbanS.stonePoly.Select(offsetPolygons).ToList();
+    var offsetSandT = offsetSandPairs.Select(pair => pair.offset).ToList();
+    var offsetClayT = offsetClayPairs.Select(pair => pair.offset).ToList();
+    var offsetBiocharT = offsetBiocharPairs.Select(pair => pair.offset).ToList();
+
+    // A stone outline can have no area, and a thin polygon can be narrower than the offset.
+    if (emptyOffsetCount > 0) {
+      AddRuntimeMessage(
+          GH_RuntimeMessageLevel.Remark,
+          $"{emptyOffsetCount} soil polygons have no area or are narrower than the offset. They have no offset polygon.");
+    }
 
     GH_Structure<GH_Curve> offsetStonePoly = new GH_Structure<GH_Curve>();
-    for (int i = 0; i < urbanS.stonePoly.Count; i++) {
+    for (int i = 0; i < offsetStonePairs.Count; i++) {
       var path = new GH_Path(i);
-      var offsetCurves = urbanS.stonePoly[i]
-                             .Select(x => ClipperUtils.OffsetPolygon(cPln, x, rOffset))
-                             .Where(p => p != null && p.Count > 0)
-                             .Select(p => new GH_Curve(p.ToPolylineCurve()));
+      var offsetCurves = offsetStonePairs[i]
+                             .Select(pair => new GH_Curve(pair.offset.ToPolylineCurve()));
       offsetStonePoly.AppendRange(offsetCurves, path);
     }
 
-    var offsetAllT = allT.Select(x => ClipperUtils.OffsetPolygon(cPln, x, rOffset))
-                         .Where(p => p != null && p.Count > 0)
-                         .ToList();
-
     // ! step5: create organic matter
-    var omLn = Utils.GenOrganicMatterUrban(sBase, allT, offsetAllT, rOM);
-    var biocharFilling = Utils.GenOrganicMatterBiochar(sBase, offsetBiocharT);
-
-    List<Polyline> offsetStoneT = new List<Polyline>();
-    List<Polyline> originStoneT = new List<Polyline>();
-    for (int i = 0; i < urbanS.stonePoly.Count; i++) {
-      originStoneT.AddRange(urbanS.stonePoly[i]);
-      var stoneCol = urbanS.stonePoly[i]
-                         .Select(x => ClipperUtils.OffsetPolygon(cPln, x, rOffset))
-                         .Where(p => p != null && p.Count > 0)
-                         .ToList();
-      offsetStoneT.AddRange(stoneCol);
-    }
+    var originStoneT = offsetStonePairs.SelectMany(pairs => pairs.Select(pair => pair.polygon)).ToList();
+    var offsetStoneT = offsetStonePairs.SelectMany(pairs => pairs.Select(pair => pair.offset)).ToList();
 
     var omStone = Utils.GenOrganicMatterUrban(sBase, originStoneT, offsetStoneT, rOM);
-    var omClay = Utils.GenOrganicMatterUrban(sBase, urbanS.clayT, offsetClayT, rOM);
-    var omSand = Utils.GenOrganicMatterUrban(sBase, urbanS.sandT, offsetSandT, rOM);
+    var omClay = Utils.GenOrganicMatterUrban(
+        sBase,
+        offsetClayPairs.Select(pair => pair.polygon).ToList(),
+        offsetClayT,
+        rOM);
+    var omSand = Utils.GenOrganicMatterUrban(
+        sBase,
+        offsetSandPairs.Select(pair => pair.polygon).ToList(),
+        offsetSandT,
+        rOM);
 
     List<Line> allOM = new List<Line>();
     double tmpOmDist = sBase.unitL / 7.0;
@@ -551,8 +558,6 @@ public class BALsoilDiagramUrban : GspComponent {
     allOM.AddRange(omStone);
     allOM.AddRange(omClay);
     allOM.AddRange(omSand);
-
-    omLn.AddRange(biocharFilling);
 
     // ! assignment
     int idx = 0;
