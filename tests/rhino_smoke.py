@@ -14,12 +14,18 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "core", "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+TESTS = os.path.join(ROOT, "tests")
+# The Rhino test runner starts this file by its path, so its folder is not in sys.path.
+for folder in (TESTS, TOOLS):
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+# Rhino keeps the modules of an earlier run. Load the present files.
 sys.modules.pop("rhino_harness", None)
+sys.modules.pop("rhino_similarity", None)
 
 import Rhino
 import rhino_harness as gsp
+import rhino_similarity
 
 
 def main():
@@ -624,6 +630,37 @@ def main():
         points_3 = [point_key(point) for point in gsp.Plugin.get(native_3, "P")]
         gsp.expect(points_2 != points_3, "the dimension probe did not change the selection")
 
+        def selected_indices(selected, dimension):
+            used = set()
+            result = []
+            for selected_point in selected:
+                key = point_key(selected_point)
+                match = next(
+                    (
+                        index for index, input_point in enumerate(points)
+                        if index not in used and point_key(input_point) == key
+                    ),
+                    None,
+                )
+                gsp.expect(
+                    match is not None,
+                    f"dimension {dimension} selected point {key} has no unused input index",
+                )
+                used.add(match)
+                result.append(match)
+            return result
+
+        indices_2 = selected_indices(gsp.Plugin.get(native_2, "P"), 2)
+        indices_3 = selected_indices(gsp.Plugin.get(native_3, "P"), 3)
+        gsp.expect_equal(
+            indices_2, [10, 18, 21, 33, 41],
+            f"dimension 2 selected input indices: {indices_2}",
+        )
+        gsp.expect_equal(
+            indices_3, [16, 18, 20, 35, 41],
+            f"dimension 3 selected input indices: {indices_3}",
+        )
+
         method = next(
             method
             for method in plugin.find_type("cppUtils").GetMethods(gsp.ALL_MEMBERS)
@@ -787,13 +824,39 @@ def main():
         def observe(inputs):
             soil_map = solve_checked("BALSoilMap2d", [geometry.Plane.WorldXY, inputs]).value(0)
             map_type = soil_map.GetType()
-            unit_length = float(map_type.GetField("unitLen", gsp.ALL_MEMBERS).GetValue(soil_map))
+            unit_length = float(
+                map_type.GetField("worldUnitLen", gsp.ALL_MEMBERS).GetValue(soil_map)
+            )
             nearest_method = map_type.GetMethod("GetNearestPoint", gsp.ALL_MEMBERS)
             gsp.expect(nearest_method is not None, "the 2D soil map has no nearest point method")
-            nearest = nearest_method.Invoke(
-                soil_map, gsp.System.Array[gsp.System.Object]([query])
+            frame = map_type.GetField("frame", gsp.ALL_MEMBERS).GetValue(soil_map)
+            frame_type = frame.GetType()
+            to_canonical = next(
+                method
+                for method in frame_type.GetMethods(gsp.ALL_MEMBERS)
+                if method.Name == "ToCanonical"
+                and method.GetParameters().Length == 1
+                and str(method.GetParameters()[0].ParameterType.FullName)
+                == "Rhino.Geometry.Point3d"
             )
-            return point_key(nearest), unit_length, nearest
+            to_world = next(
+                method
+                for method in frame_type.GetMethods(gsp.ALL_MEMBERS)
+                if method.Name == "ToWorld"
+                and method.GetParameters().Length == 1
+                and str(method.GetParameters()[0].ParameterType.FullName)
+                == "Rhino.Geometry.Point3d"
+            )
+            canonical_query = to_canonical.Invoke(
+                frame, gsp.System.Array[gsp.System.Object]([query])
+            )
+            nearest = nearest_method.Invoke(
+                soil_map, gsp.System.Array[gsp.System.Object]([canonical_query])
+            )
+            world_nearest = to_world.Invoke(
+                frame, gsp.System.Array[gsp.System.Object]([nearest])
+            )
+            return point_key(world_nearest), unit_length, world_nearest
 
         rectangle_observations = [observe([rectangle()]) for _ in range(30)]
         rectangle_signature = rectangle_observations[0][:2]
@@ -864,10 +927,14 @@ def main():
             "the exact ordered 3D soil map points",
         )
         map_type = maps[0].GetType()
-        unit_length = float(map_type.GetField("unitLen", gsp.ALL_MEMBERS).GetValue(maps[0]))
+        unit_length = float(
+            map_type.GetField("worldUnitLen", gsp.ALL_MEMBERS).GetValue(maps[0])
+        )
         repeated_map = repeated.values(0)[0]
         repeated_unit_length = float(
-            repeated_map.GetType().GetField("unitLen", gsp.ALL_MEMBERS).GetValue(repeated_map)
+            repeated_map.GetType()
+            .GetField("worldUnitLen", gsp.ALL_MEMBERS)
+            .GetValue(repeated_map)
         )
         gsp.expect_equal(unit_length, repeated_unit_length, "the 3D soil map unit length")
 
@@ -1081,7 +1148,7 @@ def main():
         soil_map = soil_map_2d()
         # Tree Root 2D draws the basic roots if the soil grid unit is 0.05 to 0.15 of the tree
         # height, and it warns if the unit is larger. A height of 10 units is in that range.
-        tree_info = make_tree_2d(10.0 * soil_map.unitLen).values(4)[0]
+        tree_info = make_tree_2d(10.0 * soil_map.worldUnitLen).values(4)[0]
         solved = solve_checked("BALtreeRoot2d", [tree_info, soil_map])
         repeated = solve_checked("BALtreeRoot2d", [tree_info, soil_map])
         gsp.expect_equal(tree_info.phase, 3, "2D tree root input phase")
@@ -1547,6 +1614,8 @@ def main():
     report.run("Organs with a base number: a base number of 1", check_organ_small_base_number)
     report.run("Debug: empty store outputs", check_debug)
     report.run("a native failure appears as a component error", check_native_failure)
+
+    rhino_similarity.register(report, plugin, gsp)
 
     report.finish()
 

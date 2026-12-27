@@ -29,6 +29,34 @@ namespace BeingAliveLanguage {
       outPt = NativeApi.SampleElimination(inPt, generalArea, dim, num).P.ToList();
     }
 
+    public static List<int> SampleElimIndices(List<Point3d> inPt,
+                                              double generalArea,
+                                              int dim,
+                                              int num) {
+      var indicesByPoint = new Dictionary<Point3d, Queue<int>>();
+      if (inPt != null) {
+        for (int index = 0; index < inPt.Count; index++) {
+          Point3d point = inPt[index];
+          if (!indicesByPoint.TryGetValue(point, out Queue<int> indices)) {
+            indices = new Queue<int>();
+            indicesByPoint.Add(point, indices);
+          }
+          indices.Enqueue(index);
+        }
+      }
+
+      SampleElim(inPt, generalArea, dim, num, out List<Point3d> selectedPoints);
+      var selectedIndices = new List<int>(selectedPoints.Count);
+      foreach (Point3d point in selectedPoints) {
+        if (!indicesByPoint.TryGetValue(point, out Queue<int> indices) || indices.Count == 0) {
+          throw new InvalidOperationException("Sample elimination returned a point that was not an input point.");
+        }
+        selectedIndices.Add(indices.Dequeue());
+      }
+
+      return selectedIndices;
+    }
+
     public static void SampleElim(in Rectangle3d bnd,
                                   int num,
                                   out List<Point3d> genPt,

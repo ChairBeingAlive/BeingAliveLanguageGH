@@ -167,6 +167,8 @@ public class BALorganTuft : BALorganBase {
     mSym = true;  // Assigning the value in the constructor
   }
 
+  protected virtual int UnsymmetricStartIndex => 0;
+
   protected override System.Drawing.Bitmap Icon => Properties.Resources.balOrganTuft;
   public override Guid ComponentGuid => new Guid("a7fdb09e-39e7-4ceb-a78f-b2b2ab71f572");
   public override GH_Exposure Exposure => GH_Exposure.primary;
@@ -235,7 +237,7 @@ public class BALorganTuft : BALorganBase {
       }
 
     } else {
-      for (int i = 0; i < mTotalNum; i++) {
+      for (int i = UnsymmetricStartIndex; i < mTotalNum; i++) {
         var newGeo = mGeo.Duplicate() as NurbsCurve;
         if (newGeo == null) {
           AddRuntimeMessage(GH_RuntimeMessageLevel.Error, "Internal NURBS casting error.");
@@ -308,6 +310,7 @@ public class BALorganRhizome : BALorganTuft {
 
   protected override System.Drawing.Bitmap Icon => Properties.Resources.balOrganRhizome;
   public override Guid ComponentGuid => new Guid("50264c56-b65f-4181-a49e-25ad9815771d");
+  protected override int UnsymmetricStartIndex => 1;
 
   protected override void RegisterInputParams(GH_InputParamManager pManager) {
     pManager.AddPlaneParameter(

@@ -833,6 +833,27 @@ namespace BeingAliveLanguage
           "EnergyVolume", "E", "Energy volume for energy analysis.", GH_ParamAccess.tree);
     }
 
+    private static Vector3d FindCylinderOrientation(Curve trunk, IEnumerable<GH_Curve> branches)
+    {
+      Vector3d axis = trunk.TangentAtStart;
+      if (!axis.Unitize())
+        return Vector3d.Zero;
+
+      foreach (GH_Curve branch in branches)
+      {
+        if (branch == null || branch.Value == null)
+          continue;
+        Vector3d direction = branch.Value.PointAtEnd - branch.Value.PointAtStart;
+        if (!direction.Unitize())
+          continue;
+
+        Vector3d projected = direction - axis * (direction * axis);
+        if (projected.Length > 1e-12 && projected.Unitize())
+          return projected;
+      }
+      return Vector3d.Zero;
+    }
+
     protected override void SolveInstance(IGH_DataAccess DA)
     {
       #region input check
@@ -925,7 +946,9 @@ namespace BeingAliveLanguage
 
           Mesh trunkMesh = trCrv == null || trR == null
               ? null
-              : BalCore.MeshUtils.CreateCylinderMesh(trCrv.Value, trR.Value);
+              : BalCore.MeshUtils.CreateCylinderMesh(
+                  trCrv.Value, trR.Value, 8,
+                  FindCylinderOrientation(trCrv.Value, brLst));
           if (trunkMesh == null)
           {
             AddRuntimeMessage(
@@ -939,8 +962,10 @@ namespace BeingAliveLanguage
         }
 
         // Energy Canopy
-        if (!energyMesh.IsValid)
-          AddRuntimeMessage(GH_RuntimeMessageLevel.Error, "Canopy mesh is not valid. Please check.");
+        if (!energyMesh.IsValid || !energyMesh.IsClosed)
+          AddRuntimeMessage(
+              GH_RuntimeMessageLevel.Error,
+              "Canopy mesh is not a closed valid mesh. Please check.");
 
         energyVolTree.Add(energyMesh, new GH_Path(i));
         ;

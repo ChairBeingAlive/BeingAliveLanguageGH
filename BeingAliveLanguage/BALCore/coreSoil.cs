@@ -6,6 +6,59 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace BeingAliveLanguage {
+  static class SoilFrameUtils {
+    public static double UnitLength(in SoilBase soilBase) {
+      double length = soilBase.unitL;
+      if (double.IsFinite(length) && length > 0.0)
+        return length;
+      if (soilBase.soilT != null && soilBase.soilT.Count > 0 && soilBase.soilT[0].Count > 1) {
+        length = soilBase.soilT[0][0].DistanceTo(soilBase.soilT[0][1]);
+        if (double.IsFinite(length) && length > 0.0)
+          return length;
+      }
+      return 1.0;
+    }
+
+    public static CanonicalFrame CreateFrame(in SoilBase soilBase) {
+      var points = soilBase.soilT == null
+          ? new List<Point3d>()
+          : soilBase.soilT.SelectMany(triangle => triangle.Take(3)).ToList();
+      return CanonicalFrame.FromPoints(soilBase.pln, points, UnitLength(soilBase));
+    }
+
+    public static Polyline ToCanonicalTriangle(in Polyline triangle, CanonicalFrame frame) {
+      var result = new Polyline();
+      for (int i = 0; i < 3; i++)
+        result.Add(frame.ToCanonical(triangle[i]));
+      result.Add(result[0]);
+      return result;
+    }
+
+    public static List<Polyline> ToCanonicalTriangles(IEnumerable<Polyline> triangles,
+                                                       CanonicalFrame frame) {
+      return triangles.Select(triangle => ToCanonicalTriangle(triangle, frame)).ToList();
+    }
+
+    public static double CanonicalRectangleArea(Rectangle3d rectangle,
+                                                 CanonicalFrame frame) {
+      return frame.ToCanonicalLength(rectangle.Width) *
+             frame.ToCanonicalLength(rectangle.Height);
+    }
+
+    public static Rectangle3d CanonicalRectangle(Rectangle3d rectangle,
+                                                  CanonicalFrame frame) {
+      var corners = Enumerable.Range(0, 4)
+                              .Select(index => frame.ToCanonical(rectangle.Corner(index)))
+                              .ToList();
+      double minU = corners.Min(point => point.X);
+      double maxU = corners.Max(point => point.X);
+      double minV = corners.Min(point => point.Y);
+      double maxV = corners.Max(point => point.Y);
+      return new Rectangle3d(Plane.WorldXY, new Interval(minU, maxU),
+                             new Interval(minV, maxV));
+    }
+  }
+
   class SoilGeneral {
     public SoilGeneral(in SoilBase sBase, in SoilProperty sInfo, in List<Curve> stone,
                        in int seed) {
@@ -13,9 +66,6 @@ namespace BeingAliveLanguage {
       mInfo = sInfo;
       mStone = stone;
       mSeed = seed;
-
-      toLocal = Transform.ChangeBasis(Plane.WorldXY, sBase.pln);
-      toWorld = Transform.ChangeBasis(sBase.pln, Plane.WorldXY);
     }
 
     public SoilGeneral(in SoilBase sBase, in SoilProperty sInfo, in List<Curve> stone, in int seed,
@@ -25,17 +75,15 @@ namespace BeingAliveLanguage {
       mStone = stone;
       mSeed = seed;
       mStage = stage;
-
-      toLocal = Transform.ChangeBasis(Plane.WorldXY, sBase.pln);
-      toWorld = Transform.ChangeBasis(sBase.pln, Plane.WorldXY);
     }
 
     public void Build() {
       var doRndControl = mStage == -1 ? false : true;
       var triLOrigin = mBase.soilT;
-
-      // get area
-      double totalArea = triLOrigin.Sum(x => Utils.triArea(x));
+      var frame = SoilFrameUtils.CreateFrame(mBase);
+      var triL = SoilFrameUtils.ToCanonicalTriangles(triLOrigin, frame);
+      double sampleArea = SoilFrameUtils.CanonicalRectangleArea(mBase.bnd, frame);
+      double totalArea = triL.Sum(x => Utils.triArea(x));
 
       var totalASand = totalArea * mInfo.rSand;
       var totalASilt = totalArea * mInfo.rSilt;
@@ -44,118 +92,85 @@ namespace BeingAliveLanguage {
       // we randomize the triangle list's sequence to simulate a random-order Poisson Disk sampling
       var rnd = mSeed >= 0 ? new Random(mSeed) : new Random(Guid.NewGuid().GetHashCode());
 
-      var triL = triLOrigin;
-      // var triL = triLOrigin.OrderBy(x => rnd.Next()).ToList();
-
-      // var kdMap = new KdTree<double, Point3d>(2, new KdTree.Math.DoubleMath(),
-      // AddDuplicateBehavior.Skip); foreach (var pl in triL)
-      //{
-      //     var cen = (pl[0] + pl[1] + pl[2]) / 3;
-      //     var originalCen = cen;
-      //     cen.Transform(toLocal);
-      //     kdMap.Add(new[] { cen.X, cen.Y }, originalCen);
-      // }
-
-      // sand
       var triCen = triL.Select(x => (x[0] + x[1] + x[2]) / 3).ToList();
-      List<Point3d> outSandCen = new List<Point3d>();
       Utils.CreateCentreMap(triL, out cenMap);
 
-      //! sand
       var numSand = (int)Math.Round(triL.Count * mInfo.rSand);
+      List<int> outSandIndices;
       if (!doRndControl) {
-        outSandCen = triCen.OrderBy(x => rnd.Next()).Take(numSand).ToList();
+        outSandIndices = Enumerable.Range(0, triCen.Count)
+                                   .OrderBy(index => rnd.Next())
+                                   .Take(numSand)
+                                   .ToList();
       } else  // RndControl
       {
         if (mStage == 0) {
           var nStep = (int)Math.Round(1 / mInfo.rSand);
-          // a special case (hidden option to have very regularized grid, regardless of the ratio)
-          outSandCen = triCen.Where((x, i) => i % nStep == 0).ToList();
+          outSandIndices = Enumerable.Range(0, triCen.Count)
+                                     .Where(index => index % nStep == 0)
+                                     .ToList();
         } else {
-          /*  part 1
-           * convert stage to randomness param: 1-10 --> 5% - 95% from Poisson's Disk Sampling, the
-           * rest from random sampling. 100% will cause all clay/silt triangle accumulated to the
-           * edge if sand ratio > 90%
-           */
           int numPoissonSand = Convert.ToInt32(numSand * Utils.remap(mStage, 1.0, 8.0, 1.0, 0.05));
-          // BeingAliveLanguageRC.Utils.SampleElim(triCen, mBase.bnd.Area, numPoissonSand, out
-          // outSandCen);
-          cppUtils.SampleElim(triCen, mBase.bnd.Area, 2, numPoissonSand, out outSandCen);
-
-          // part 2
-          var remainingTriCen = triCen.Except(outSandCen).ToList();
-          var randomTriCen =
-              remainingTriCen.OrderBy(x => rnd.Next()).Take(numSand - numPoissonSand);
-
-          // combine the two parts
-          outSandCen.AddRange(randomTriCen);
+          outSandIndices = cppUtils.SampleElimIndices(triCen, sampleArea, 2, numPoissonSand);
+          var selected = new HashSet<int>(outSandIndices);
+          outSandIndices.AddRange(Enumerable.Range(0, triCen.Count)
+                                            .Where(index => !selected.Contains(index))
+                                            .OrderBy(index => rnd.Next())
+                                            .Take(numSand - numPoissonSand));
         }
       }
+      var sandIndexSet = new HashSet<int>(outSandIndices);
+      mSandT = outSandIndices.Select(index => triLOrigin[index]).ToList();
 
-      // #region method 2
-      //   sample general points, then find the corresponding triangles, final results not as clean
-      //   as method 1
-      // List<Point3d> genPt = new List<Point3d>();
-      // List<Point3d> sampledPt = new List<Point3d>();
-      // BeingAliveLanguageRC.Utils.SampleElim(mBase.bnd, numSand, out genPt, out sampledPt, mSeed,
-      // 1, mStage);
-
-      // var outSandCen = new List<Point3d>();
-      // foreach (var pt in sampledPt)
-      //{
-      //     var tmpP = pt;
-      //     tmpP.Transform(toLocal);
-      //     var kdRes = kdMap.GetNearestNeighbours(new[] { tmpP.X, tmpP.Y }, 1);
-      //     outSandCen.Add(kdRes[0].Value);
-      //     kdMap.RemoveAt(kdRes[0].Point);
-      // }
-      // #endregion
-
-      mSandT = outSandCen.Select(x => cenMap[Utils.PtString(x)].Item2).ToList();
-
-      //! silt
-      var preSiltT = triL.Except(mSandT).ToList();
-      var preSiltTDiv = Utils.subDivTriLst(preSiltT);
+      var preSiltWorldT = Enumerable.Range(0, triLOrigin.Count)
+                                    .Where(index => !sandIndexSet.Contains(index))
+                                    .Select(index => triLOrigin[index])
+                                    .ToList();
+      var preSiltTDivWorld = Utils.subDivTriLst(preSiltWorldT);
+      var preSiltTDiv = SoilFrameUtils.ToCanonicalTriangles(preSiltTDivWorld, frame);
       var preSiltCen = preSiltTDiv.Select(x => (x[0] + x[1] + x[2]) / 3).ToList();
       Utils.CreateCentreMap(preSiltTDiv, out cenMap);
-      double avgPreSiltTArea = preSiltTDiv.Sum(x => Utils.triArea(x)) / preSiltTDiv.Count;
+      double avgPreSiltTArea = preSiltTDiv.Count == 0
+          ? 0.0
+          : preSiltTDiv.Sum(x => Utils.triArea(x)) / preSiltTDiv.Count;
 
-      List<Point3d> outSiltCen = new List<Point3d>();
-
-      var numSilt = (int)Math.Round(totalASilt / avgPreSiltTArea);
+      int numSilt = avgPreSiltTArea > 0.0
+          ? Utils.RoundStable(totalASilt / avgPreSiltTArea)
+          : 0;
+      List<int> outSiltIndices;
       if (!doRndControl) {
-        outSiltCen = preSiltCen.OrderBy(x => rnd.Next()).Take(numSilt).ToList();
+        outSiltIndices = Enumerable.Range(0, preSiltCen.Count)
+                                   .OrderBy(index => rnd.Next())
+                                   .Take(numSilt)
+                                   .ToList();
       } else  // with RndControl
       {
-        // part 1
         int numPoissonSilt = Convert.ToInt32(numSilt * Utils.remap(mStage, 1.0, 8.0, 1.0, 0.05));
-        // BeingAliveLanguageRC.Utils.SampleElim(preSiltCen, mBase.bnd.Area, numPoissonSilt, out
-        // outSiltCen);
-        cppUtils.SampleElim(preSiltCen, mBase.bnd.Area, 2, numPoissonSilt, out outSiltCen);
-
-        // part 2
-        var curRemainTriCen = preSiltCen.Except(outSiltCen).ToList();
-        var curRandomTriCen =
-            curRemainTriCen.OrderBy(x => rnd.Next()).Take(numSilt - numPoissonSilt);
-
-        // combine
-        outSiltCen.AddRange(curRandomTriCen);
+        outSiltIndices = cppUtils.SampleElimIndices(preSiltCen, sampleArea, 2, numPoissonSilt);
+        var selected = new HashSet<int>(outSiltIndices);
+        outSiltIndices.AddRange(Enumerable.Range(0, preSiltCen.Count)
+                                          .Where(index => !selected.Contains(index))
+                                          .OrderBy(index => rnd.Next())
+                                          .Take(numSilt - numPoissonSilt));
       }
 
-      mSiltT = outSiltCen.Select(x => cenMap[Utils.PtString(x)].Item2).ToList();
-
-      //! clay
-      var preClayT = preSiltTDiv.Except(mSiltT).ToList();
+      var siltIndexSet = new HashSet<int>(outSiltIndices);
+      mSiltT = outSiltIndices.Select(index => preSiltTDivWorld[index]).ToList();
+      var preClayT = Enumerable.Range(0, preSiltTDivWorld.Count)
+                               .Where(index => !siltIndexSet.Contains(index))
+                               .Select(index => preSiltTDivWorld[index])
+                               .ToList();
       mClayT = Utils.subDivTriLst(preClayT);
 
       // if rock exists, avoid it
       if (mStone.Any() && mStone[0] != null) {
         var rockLocal = mStone;
+        double rockTolerance = 0.01 * SoilFrameUtils.UnitLength(mBase);
         Func<Polyline, bool> hitRock = tri => {
           for (int i = 0; i < 3; i++) {
             foreach (var r in rockLocal) {
               r.TryGetPlane(out Plane pln);
-              var res = r.Contains(tri[i], pln, 0.01);
+              var res = r.Contains(tri[i], pln, rockTolerance);
               if (res == PointContainment.Inside || res == PointContainment.Coincident)
                 return true;
             }
@@ -187,9 +202,6 @@ namespace BeingAliveLanguage {
 
     // private
     private Dictionary<string, ValueTuple<Point3d, Polyline>> cenMap;
-
-    Transform toLocal;
-    Transform toWorld;
   }
 
   class SoilUrban {
@@ -208,9 +220,6 @@ namespace BeingAliveLanguage {
       clayT = new List<Polyline>();
       biocharT = new List<Polyline>();
       stonePoly = new List<List<Polyline>>();
-
-      toLocal = Transform.ChangeBasis(Plane.WorldXY, sBase.pln);
-      toWorld = Transform.ChangeBasis(sBase.pln, Plane.WorldXY);
     }
 
     /// <summary>
@@ -291,188 +300,136 @@ namespace BeingAliveLanguage {
     /// </summary>
     public List<Polyline> PickAndCluster(in List<Polyline> polyIn, List<double> ratioLst,
                                          List<double> szLst, Random random) {
-      var curPln = sBase.pln;
-      var singleTriA = Utils.triArea(polyIn[0]);
+      var frame = SoilFrameUtils.CreateFrame(sBase);
+      var worldVertexByCanonical = new Dictionary<Point3d, Point3d>();
+      foreach (var triangle in polyIn) {
+        for (int i = 0; i < 3; i++) {
+          Point3d worldPoint = triangle[i];
+          Point3d canonicalPoint = frame.ToCanonical(worldPoint);
+          frame.Register(worldPoint);
+          if (!worldVertexByCanonical.ContainsKey(canonicalPoint))
+            worldVertexByCanonical.Add(canonicalPoint, worldPoint);
+        }
+      }
 
-      // nbMap: mapping of each triangle to the neighbouring triangles
-      Utils.CreateNeighbourMap(polyIn, out nbMap);
-      // cenMap: mapping of centre to the triangle centre Point3D and triangle polyline
-      Utils.CreateCentreMap(polyIn, out cenMap);
+      var canonicalTriangles = SoilFrameUtils.ToCanonicalTriangles(polyIn, frame);
+      var canonicalBaseTriangles = SoilFrameUtils.ToCanonicalTriangles(sBase.soilT, frame);
+      double canonicalTotalArea = canonicalBaseTriangles.Sum(Utils.triArea);
+      var canonicalBnd = SoilFrameUtils.CanonicalRectangle(sBase.bnd, frame);
+      double sampleArea = canonicalBnd.Area;
+      double singleTriA = Utils.triArea(canonicalTriangles[0]);
 
-      List<double> areaLst =
-          ratioLst.Select(x => x * totalArea).ToList();  // the target area for each stone type
+      Utils.CreateNeighbourMap(canonicalTriangles, out nbMap);
+      Utils.CreateCentreMap(canonicalTriangles, out cenMap);
+      var originalTriangleByCentre = new Dictionary<string, Polyline>();
+      for (int i = 0; i < canonicalTriangles.Count; i++) {
+        Point3d centre = (canonicalTriangles[i][0] + canonicalTriangles[i][1] +
+                          canonicalTriangles[i][2]) / 3;
+        originalTriangleByCentre.Add(Utils.PtString(centre), polyIn[i]);
+      }
+
+      List<double> areaLst = ratioLst.Select(ratio => ratio * canonicalTotalArea).ToList();
       HashSet<string> allTriCenStr = new HashSet<string>(cenMap.Keys);
       HashSet<string> pickedTriCenStr = new HashSet<string>();
 
-      // build a kd-map for polygon centre. We need to transform into 2d, otherwise, collision box
-      // will overlap
-      var kdMap =
-          new KdTree<double, Point3d>(2, new KdTree.Math.DoubleMath(), AddDuplicateBehavior.Skip);
-      foreach (var pl in polyIn) {
-        var cen = (pl[0] + pl[1] + pl[2]) / 3;
-        var originalCen = cen;
-        cen.Transform(toLocal);
-        kdMap.Add(new[] { cen.X, cen.Y }, originalCen);
+      var kdMap = new KdTree<double, Point3d>(2, new KdTree.Math.DoubleMath(),
+                                              AddDuplicateBehavior.Skip);
+      foreach (var triangle in canonicalTriangles) {
+        Point3d centre = (triangle[0] + triangle[1] + triangle[2]) / 3;
+        kdMap.Add(new[] { centre.X, centre.Y }, centre);
       }
 
-      // convert relative stone radii for generating distributed points  24 ~ 64 triangles makes
-      // small ~ big stones
       var stoneSzTriLst = szLst.Select(x => (int)Utils.remap(x, 1, 5, 24, 64)).ToList();
-      var stoneCntLst =
-          areaLst.Zip(stoneSzTriLst, (a, n) => (int)Math.Round(a / (singleTriA * n))).ToList();
-
-      // ! Poisson Disc sampling for stone centres
+      var stoneCntLst = areaLst.Zip(stoneSzTriLst,
+          (area, count) => (int)Math.Round(area / (singleTriA * count))).ToList();
 
       var genCen = new List<Point3d>();
       var stoneCen = new List<Point3d>();
+      cppUtils.SampleElim(canonicalBnd, stoneCntLst.Sum(), out genCen, out stoneCen,
+                          mSeed, 0.98);
 
-      // scale the bnd a bit to allow clay appears on borders
-      // BeingAliveLanguageRC.Utils.SampleElim(sBase.bnd, stoneCntLst.Sum(), out genCen, out
-      // stoneCen, -1, 0.93);
-      // TODO: integrate seed number
-      cppUtils.SampleElim(sBase.bnd, stoneCntLst.Sum(), out genCen, out stoneCen, mSeed, 0.98);
-
-      // ! separate the stoneCen into several clusters according to the number of stone types, and
-      // collect the initial triangle we use a new struct "StoneCluster" to store info related to
-      // the final stones
       var stoneCol = new List<StoneCluster>(stoneCen.Count);
-
-      // ! Explanation:
-      /// to decide the number of stones for each ratio, we actually need to solve a linear
-      /// programming question of:
-      ///
-      /// Sum(N_i) = N
-      /// Sum(N_i * f_area(stone_i)) = A_i
-      /// N_i * f_area(stone_i) = A_i
-      ///
-      /// to get multiple solutions.
-      ///
-      /// To get a usable solution, we need more assumptions, for instance, N_i ~ ratio_i, etc.
-      ///
-      ///
-      /// However, for the two stone type case, we can direct solve the only solution without the
-      /// linear programming issue:
-      ///
-      /// N_1 * Area(stone_1) = A_1
-      /// N_2 * Area(stone_2) = A_2
-      /// N_1 + N_2 = N
-      ///
-      /// Area(stone_1) : Area(stone_2) = sz_1 : sz_2
-
-#region Initialize Stone Collection
       int idxCnt = 0;
       var tmpStoneCen = stoneCen;
-
-      // for (int i = ratioLst.Count - 1; i >= 0; i--) // reverse the order, from bigger elements to
-      // smaller
       for (int i = 0; i < ratioLst.Count; i++) {
-        var curLst = new List<Point3d>();
-        cppUtils.SampleElim(tmpStoneCen, sBase.bnd.Area, 2, stoneCntLst[i], out curLst);
-
-        // record centre triangle
-        foreach (var pt in curLst) {
-          var tmpP = pt;
-          tmpP.Transform(toLocal);
-          var kdRes = kdMap.GetNearestNeighbours(new[] { tmpP.X, tmpP.Y }, 1);
-
-          stoneCol.Add(new StoneCluster(idxCnt, kdRes[0].Value, ref cenMap, ref nbMap));
-          kdMap.RemoveAt(kdRes[0].Point);
-
-          // if added to the stone, then also store the picked cenId for all stones
-          pickedTriCenStr.Add(Utils.PtString(kdRes[0].Value));
+        var selectedIndices = cppUtils.SampleElimIndices(
+            tmpStoneCen, sampleArea, 2, stoneCntLst[i]);
+        foreach (int selectedIndex in selectedIndices) {
+          Point3d point = tmpStoneCen[selectedIndex];
+          var nearest = kdMap.GetNearestNeighbours(new[] { point.X, point.Y }, 1);
+          Point3d centre = nearest[0].Value;
+          stoneCol.Add(new StoneCluster(idxCnt, centre, ref cenMap, ref nbMap,
+                                        worldVertexByCanonical));
+          kdMap.RemoveAt(nearest[0].Point);
+          pickedTriCenStr.Add(Utils.PtString(centre));
         }
 
-        tmpStoneCen = tmpStoneCen.Except(curLst).ToList();
-
-        idxCnt++;  // next stone type
+        var selected = new HashSet<int>(selectedIndices);
+        tmpStoneCen = Enumerable.Range(0, tmpStoneCen.Count)
+                                .Where(index => !selected.Contains(index))
+                                .Select(index => tmpStoneCen[index])
+                                .ToList();
+        idxCnt++;
       }
-#endregion
 
-      // ! start to aggregate stone triangles and boolean into bigger ones. The target area for each
-      // cluster is stoneArea[i]
       bool areaReached = false;
-      List<double> stoneTypeArea = Enumerable.Repeat(0.0, ratioLst.Count)
-                                       .ToList();  // store the total area of each stone type
-
-      // add default centre tri area
-      foreach (var st in stoneCol) {
-        stoneTypeArea[st.typeId] += Utils.triArea(cenMap[Utils.PtString(st.cen)].Item2);
+      List<double> stoneTypeArea = Enumerable.Repeat(0.0, ratioLst.Count).ToList();
+      foreach (var stone in stoneCol) {
+        Point3d centre = stone.cen;
+        stoneTypeArea[stone.typeId] += Utils.triArea(cenMap[Utils.PtString(centre)].Item2);
       }
 
-      // idx list, used for randomize sequence when growing stone
       var stoneIndices = Enumerable.Range(0, stoneCol.Count).ToList();
       Shuffle(stoneIndices, random);
-
       while (!areaReached) {
-        // the recordArea is used to guarantee that when stoneTypeArea cannot expand to targetArea,
-        // we also stop safely.
         double recordArea = stoneTypeArea.Sum();
-        foreach (var i in stoneIndices) {
-          // ! 1. select the best triangle using compactness-based selection
-          var curStoneType = stoneCol[i].typeId;
-
-          // Use the new selection method that prioritizes shared edges and compactness
-          string bestT = SelectBestTriangle(stoneCol[i].strIdNeigh, stoneCol[i].strIdInside,
-                                            pickedTriCenStr, stoneCol[i].cen, stoneCol[i].distMap);
-
-          // if no available neighbour, this stone is complete (cannot expand any more)
-          if (bestT == null || bestT == "")
+        foreach (int index in stoneIndices) {
+          int typeId = stoneCol[index].typeId;
+          string bestTriangle = SelectBestTriangle(
+              stoneCol[index].strIdNeigh, stoneCol[index].strIdInside,
+              pickedTriCenStr, stoneCol[index].cen, stoneCol[index].distMap);
+          if (string.IsNullOrEmpty(bestTriangle))
             continue;
 
-          // ! 2. add the selected triangle, update the area of the stone type
-          if (stoneTypeArea[curStoneType] < areaLst[curStoneType]) {
-            stoneCol[i].strIdInside.Add(bestT);  // add to the collection
-            stoneCol[i].strIdNeigh.Remove(bestT);
-
-            pickedTriCenStr.Add(bestT);
-            stoneTypeArea[curStoneType] += Utils.triArea(cenMap[bestT].Item2);  // add up area
+          if (stoneTypeArea[typeId] < areaLst[typeId]) {
+            stoneCol[index].strIdInside.Add(bestTriangle);
+            stoneCol[index].strIdNeigh.Remove(bestTriangle);
+            pickedTriCenStr.Add(bestTriangle);
+            stoneTypeArea[typeId] += Utils.triArea(cenMap[bestTriangle].Item2);
           }
 
-          // ! 3. expand, and update corresponding neighbouring set
-          foreach (var it in nbMap[bestT]) {
-            if (!pickedTriCenStr.Contains(it)) {
-              // add all neighbour that are in the outer set
-              stoneCol[i].strIdNeigh.Add(it);
-              stoneCol[i].AddToDistMap(it, stoneCol[i].cen.DistanceTo(cenMap[it].Item1));
+          foreach (string neighbour in nbMap[bestTriangle]) {
+            if (!pickedTriCenStr.Contains(neighbour)) {
+              stoneCol[index].strIdNeigh.Add(neighbour);
+              stoneCol[index].AddToDistMap(
+                  neighbour, stoneCol[index].cen.DistanceTo(cenMap[neighbour].Item1));
             }
           }
 
-          // ! 5. compare area condition
           if (stoneTypeArea.Sum() >= areaLst.Sum()) {
             areaReached = true;
-            break;  // foreach loop
+            break;
           }
         }
-        // randomize the stone list for the next iteration
         Shuffle(stoneIndices, random);
-
-        // stone cannot expand anymore
         if (recordArea == stoneTypeArea.Sum())
           break;
       }
 
-      // ! collect polyline for each stone and boolean
-      stonePoly = Enumerable.Range(0, ratioLst.Count).Select(x => new List<Polyline>()).ToList();
+      stonePoly = Enumerable.Range(0, ratioLst.Count).Select(_ => new List<Polyline>()).ToList();
+      for (int stoneIndex = 0; stoneIndex < stoneCol.Count; stoneIndex++) {
+        var stone = stoneCol[stoneIndex];
+        stone.T = stone.strIdInside.OrderBy(id => id, StringComparer.Ordinal)
+                         .Select(id => cenMap[id].Item2).ToList();
+        stone.MakeBoundaryLoops();
+        stonePoly[stone.typeId].AddRange(stone.bndCrvCol);
+        stoneCol[stoneIndex] = stone;
+      }
 
-      // stoneCollection: for debugging, collection of small-triangle in each stone cluster
-      // stoneCollection = new List<List<Polyline>>();
-      stoneCol.ForEach(x => {
-        x.T = x.strIdInside.OrderBy(id => id, StringComparer.Ordinal)
-                            .Select(id => cenMap[id].Item2).ToList();  // optional
-                                                                      // stoneCollection.Add(x.T);
-
-        x.MakeBoolean();
-        stonePoly[x.typeId].AddRange(x.bndCrvCol);
-      });
-
-      // todo: make correct set boolean of restPoly
-      //  add back the rest neighbouring triangle of the stone to the main collection
-      var restPoly = allTriCenStr.Except(pickedTriCenStr)
-                                 .OrderBy(id => id, StringComparer.Ordinal)
-                                 .Select(id => cenMap[id].Item2)
-                                 .ToList();
-
-      return restPoly;
+      return allTriCenStr.Except(pickedTriCenStr)
+                         .OrderBy(id => id, StringComparer.Ordinal)
+                         .Select(id => originalTriangleByCentre[id])
+                         .ToList();
     }
 
     private static List<T> RandomTake<T>(IEnumerable<T> source, int count, Random random) {
@@ -634,8 +591,5 @@ namespace BeingAliveLanguage {
 
     public Dictionary<string, ValueTuple<Point3d, Polyline>> cenMap;
     public Dictionary<string, HashSet<string>> nbMap;
-
-    Transform toLocal;
-    Transform toWorld;
   }
 }

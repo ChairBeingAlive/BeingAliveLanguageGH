@@ -13,10 +13,6 @@ gsp_add_native(BalNative
   SOURCES
     src/bal_sample_elimination.cpp)
 
-# SYSTEM: the compiler does not warn about the third-party headers of cyCodeBase.
-target_include_directories(BalNative SYSTEM PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cyCodeBase)
-
 if(MSVC)
   target_compile_options(BalNative PRIVATE /fp:strict)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")

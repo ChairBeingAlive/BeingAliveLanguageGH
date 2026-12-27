@@ -637,14 +637,18 @@ namespace BeingAliveLanguage
         }
       }
 
-      var rootProps = new RootProp(anchor, formMode, steps, branchN);
-      var envProps = new EnvProp(envToggle, envRange, envAtt, envRep);
+      var frame = sMap.frame;
+      var canonicalAnchor = frame.ToCanonical(anchor);
+      var canonicalEnvAtt = envAtt.Select(curve => RootFrameUtils.ToCanonical(frame, curve)).ToList();
+      var canonicalEnvRep = envRep.Select(curve => RootFrameUtils.ToCanonical(frame, curve)).ToList();
+      var rootProps = new RootProp(canonicalAnchor, formMode, steps, branchN);
+      var envProps = new EnvProp(envToggle, envRange, canonicalEnvAtt, canonicalEnvRep);
 
       var root = new RootSectional(sMap, rootProps, envProps, seed);
 
       root.Grow();
 
-      DA.SetDataList(0, root.rootCrvMain);
+      DA.SetDataList(0, RootFrameUtils.ToWorld(frame, root.rootCrvMain));
     }
   }
 

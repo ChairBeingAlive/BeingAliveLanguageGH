@@ -177,12 +177,14 @@ namespace BeingAliveLanguage
 
     public Dictionary<string, (Point3d, Polyline)> ptMap;
     public Dictionary<string, HashSet<string>> nbMap;
+    private Dictionary<Point3d, Point3d> worldVertexByCanonical;
 
 
     public StoneCluster(
         int id, in Point3d cenIn,
         ref Dictionary<string, (Point3d, Polyline)> ptMap,
-        ref Dictionary<string, HashSet<string>> nbMap)
+        ref Dictionary<string, HashSet<string>> nbMap,
+        Dictionary<Point3d, Point3d> worldVertexByCanonical)
     {
       typeId = id;
       cen = cenIn;
@@ -196,6 +198,7 @@ namespace BeingAliveLanguage
 
       this.ptMap = ptMap;
       this.nbMap = nbMap;
+      this.worldVertexByCanonical = worldVertexByCanonical;
 
       var key = Utils.PtString(cenIn);
 
@@ -223,27 +226,229 @@ namespace BeingAliveLanguage
       }
     }
 
-    public void MakeBoolean()
+    private struct BoundaryEdge
     {
-      if (strIdInside.Count != 0)
+      public Point3d From;
+      public Point3d To;
+
+      public BoundaryEdge(Point3d from, Point3d to)
       {
-        List<Curve> tmpCollection = new List<Curve>();
-        foreach (var s in strIdInside.OrderBy(id => id, StringComparer.Ordinal))
+        From = from;
+        To = to;
+      }
+    }
+
+    private struct UndirectedEdge : IEquatable<UndirectedEdge>
+    {
+      public Point3d First;
+      public Point3d Second;
+
+      public UndirectedEdge(Point3d first, Point3d second)
+      {
+        if (ComparePoints(first, second) <= 0)
         {
-          var crv = ptMap[s].Item2.ToPolylineCurve();
-          tmpCollection.Add(crv);
+          First = first;
+          Second = second;
         }
-
-        tmpCollection[0].TryGetPlane(out Plane pln);
-        var boolRgn = Curve.CreateBooleanRegions(tmpCollection, pln, true, 0.5);
-        var crvLst = boolRgn.RegionCurves(0);
-
-        foreach (var cv in crvLst)
+        else
         {
-          cv.TryGetPolyline(out Polyline tmpC);
-          bndCrvCol.Add(tmpC);
+          First = second;
+          Second = first;
         }
       }
+
+      public bool Equals(UndirectedEdge other)
+      {
+        return First.Equals(other.First) && Second.Equals(other.Second);
+      }
+
+      public override bool Equals(object value)
+      {
+        return value is UndirectedEdge edge && Equals(edge);
+      }
+
+      public override int GetHashCode()
+      {
+        return HashCode.Combine(First, Second);
+      }
+    }
+
+    private static int ComparePoints(Point3d first, Point3d second)
+    {
+      int compare = first.X.CompareTo(second.X);
+      if (compare != 0)
+        return compare;
+      compare = first.Y.CompareTo(second.Y);
+      return compare != 0 ? compare : first.Z.CompareTo(second.Z);
+    }
+
+    private static double SignedArea(Polyline triangle)
+    {
+      return (triangle[1].X - triangle[0].X) * (triangle[2].Y - triangle[0].Y) -
+             (triangle[1].Y - triangle[0].Y) * (triangle[2].X - triangle[0].X);
+    }
+
+    private static double ClockwiseAngle(Point3d previous, Point3d current, Point3d next)
+    {
+      var back = previous - current;
+      var forward = next - current;
+      double signed = Math.Atan2(back.X * forward.Y - back.Y * forward.X,
+                                 back.X * forward.X + back.Y * forward.Y);
+      double clockwise = -signed;
+      return clockwise < 0.0 ? clockwise + 2.0 * Math.PI : clockwise;
+    }
+
+    private static List<Point3d> RemoveCollinearVertices(List<Point3d> closedLoop)
+    {
+      var points = closedLoop.Take(closedLoop.Count - 1).ToList();
+      bool removed = true;
+      while (removed && points.Count > 3)
+      {
+        removed = false;
+        for (int i = 0; i < points.Count; i++)
+        {
+          Point3d previous = points[(i + points.Count - 1) % points.Count];
+          Point3d current = points[i];
+          Point3d next = points[(i + 1) % points.Count];
+          var first = current - previous;
+          var second = next - current;
+          double scale = first.Length * second.Length;
+          double cross = first.X * second.Y - first.Y * second.X;
+          if (scale > 0.0 && Math.Abs(cross) <= 1e-12 * scale && first * second >= 0.0)
+          {
+            points.RemoveAt(i);
+            removed = true;
+            break;
+          }
+        }
+      }
+      if (points.Count > 0)
+        points.Add(points[0]);
+      return points;
+    }
+
+    private static int ChooseNextEdge(Point3d previous, Point3d current,
+                                      List<BoundaryEdge> edges, List<int> candidates)
+    {
+      int best = candidates[0];
+      double bestAngle = ClockwiseAngle(previous, current, edges[best].To);
+      for (int i = 1; i < candidates.Count; i++)
+      {
+        int candidate = candidates[i];
+        double angle = ClockwiseAngle(previous, current, edges[candidate].To);
+        if (angle < bestAngle ||
+            (angle == bestAngle && ComparePoints(edges[candidate].To, edges[best].To) < 0))
+        {
+          best = candidate;
+          bestAngle = angle;
+        }
+      }
+      return best;
+    }
+
+    private static double LoopArea(List<Point3d> closedLoop)
+    {
+      double area = 0.0;
+      for (int i = 0; i + 1 < closedLoop.Count; i++)
+        area += closedLoop[i].X * closedLoop[i + 1].Y -
+                closedLoop[i + 1].X * closedLoop[i].Y;
+      return Math.Abs(area) * 0.5;
+    }
+
+    public void MakeBoundaryLoops()
+    {
+      bndCrvCol.Clear();
+      var firstEdgeByKey = new Dictionary<UndirectedEdge, BoundaryEdge>();
+      var edgeCounts = new Dictionary<UndirectedEdge, int>();
+      foreach (var triangle in T)
+      {
+        double area = SignedArea(triangle);
+        for (int i = 0; i < 3; i++)
+        {
+          Point3d from = triangle[i];
+          Point3d to = triangle[(i + 1) % 3];
+          if (area < 0.0)
+            (from, to) = (to, from);
+          var key = new UndirectedEdge(from, to);
+          if (edgeCounts.ContainsKey(key))
+            edgeCounts[key]++;
+          else
+          {
+            edgeCounts.Add(key, 1);
+            firstEdgeByKey.Add(key, new BoundaryEdge(from, to));
+          }
+        }
+      }
+
+      var edges = edgeCounts.Where(entry => entry.Value == 1)
+                            .Select(entry => firstEdgeByKey[entry.Key])
+                            .OrderBy(edge => edge.From.X)
+                            .ThenBy(edge => edge.From.Y)
+                            .ThenBy(edge => edge.From.Z)
+                            .ThenBy(edge => edge.To.X)
+                            .ThenBy(edge => edge.To.Y)
+                            .ThenBy(edge => edge.To.Z)
+                            .ToList();
+      var outgoing = new Dictionary<Point3d, List<int>>();
+      for (int i = 0; i < edges.Count; i++)
+      {
+        if (!outgoing.TryGetValue(edges[i].From, out List<int> edgeIndices))
+        {
+          edgeIndices = new List<int>();
+          outgoing.Add(edges[i].From, edgeIndices);
+        }
+        edgeIndices.Add(i);
+      }
+
+      var remaining = new HashSet<int>(Enumerable.Range(0, edges.Count));
+      var loops = new List<(double Area, Polyline Curve)>();
+      while (remaining.Count > 0)
+      {
+        int firstIndex = remaining.OrderBy(index => index).First();
+        var firstEdge = edges[firstIndex];
+        var loop = new List<Point3d> { firstEdge.From, firstEdge.To };
+        remaining.Remove(firstIndex);
+        Point3d start = firstEdge.From;
+        Point3d previous = firstEdge.From;
+        Point3d current = firstEdge.To;
+        int steps = 0;
+        while (!current.Equals(start) && steps <= edges.Count)
+        {
+          if (!outgoing.TryGetValue(current, out List<int> edgeIndices))
+            break;
+          var candidates = edgeIndices.Where(remaining.Contains).ToList();
+          if (candidates.Count == 0)
+            break;
+          int nextIndex = ChooseNextEdge(previous, current, edges, candidates);
+          remaining.Remove(nextIndex);
+          previous = current;
+          current = edges[nextIndex].To;
+          loop.Add(current);
+          steps++;
+        }
+
+        if (!current.Equals(start))
+          continue;
+        var simpleLoop = RemoveCollinearVertices(loop);
+        if (simpleLoop.Count < 4)
+          continue;
+        var worldLoop = new Polyline();
+        bool hasWorldPoints = true;
+        foreach (var canonicalPoint in simpleLoop)
+        {
+          if (!worldVertexByCanonical.TryGetValue(canonicalPoint, out Point3d worldPoint))
+          {
+            hasWorldPoints = false;
+            break;
+          }
+          worldLoop.Add(worldPoint);
+        }
+        if (hasWorldPoints && worldLoop.IsClosed)
+          loops.Add((LoopArea(simpleLoop), worldLoop));
+      }
+
+      foreach (var loop in loops.OrderByDescending(item => item.Area))
+        bndCrvCol.Add(loop.Curve);
     }
 
     public double GetAveRadius()

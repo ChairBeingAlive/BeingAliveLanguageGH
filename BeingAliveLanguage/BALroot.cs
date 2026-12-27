@@ -14,6 +14,60 @@ using System.Windows.Forms;
 using BeingAliveLanguage.BalCore;
 
 namespace BeingAliveLanguage {
+  internal static class RootFrameUtils {
+    public static TreeProperty ToCanonical(CanonicalFrame frame, TreeProperty value) {
+      return new TreeProperty(frame.ToCanonical(value.pln), value.phase,
+                              frame.ToCanonicalLength(value.height),
+                              frame.ToCanonicalLength(value.radius),
+                              frame.ToCanonicalLength(value.unitLen), value.seed);
+    }
+
+    public static Line ToCanonical(CanonicalFrame frame, Line value) {
+      return new Line(frame.ToCanonical(value.From), frame.ToCanonical(value.To));
+    }
+
+    public static Line ToWorld(CanonicalFrame frame, Line value) {
+      return new Line(frame.ToWorld(value.From), frame.ToWorld(value.To));
+    }
+
+    public static Polyline ToCanonical(CanonicalFrame frame, Polyline value) {
+      return new Polyline(value.Select(frame.ToCanonical));
+    }
+
+    public static Curve ToCanonical(CanonicalFrame frame, Curve value) {
+      if (value == null)
+        return null;
+
+      var result = value.DuplicateCurve();
+      result.Transform(frame.WorldToCanonical);
+      return result;
+    }
+
+    public static Curve ToWorld(CanonicalFrame frame, Curve value) {
+      if (value == null)
+        return null;
+
+      var result = value.DuplicateCurve();
+      result.Transform(frame.CanonicalToWorld);
+      return result;
+    }
+
+    public static List<Curve> ToWorld(CanonicalFrame frame, IEnumerable<Curve> values) {
+      return values.Select(value => ToWorld(frame, value)).ToList();
+    }
+
+    public static List<Line> ToWorld(CanonicalFrame frame, IEnumerable<Line> values) {
+      return values.Select(value => ToWorld(frame, value)).ToList();
+    }
+
+    public static Dictionary<int, List<NurbsCurve>> ToWorld(
+        CanonicalFrame frame, Dictionary<int, List<NurbsCurve>> values) {
+      return values.ToDictionary(
+          item => item.Key,
+          item => item.Value.Select(curve => ToWorld(frame, curve) as NurbsCurve).ToList());
+    }
+  }
+
   /// <summary>
   /// Initializes a new instance of the RootSoilMap2d class.
   /// </summary>
@@ -170,36 +224,61 @@ namespace BeingAliveLanguage {
       }
 #endregion
 
-      BoundingBox bbox = soilVol.GetBoundingBox(true);
       double soilVolume = soilVol.Volume();
+      var vertices = soilVol.Vertices.ToPoint3dArray();
+      var frameUnitLength = Math.Cbrt(soilVolume / parNum);
+      var frame = CanonicalFrame.FromPoints(mPln, vertices, frameUnitLength);
+      var canonicalMesh = soilVol.DuplicateMesh();
+      canonicalMesh.Transform(frame.WorldToCanonical);
+
+      double minU = double.PositiveInfinity;
+      double minV = double.PositiveInfinity;
+      double minW = double.PositiveInfinity;
+      double maxU = double.NegativeInfinity;
+      double maxV = double.NegativeInfinity;
+      double maxW = double.NegativeInfinity;
+      foreach (var vertex in vertices) {
+        var offset = vertex - mPln.Origin;
+        var u = offset * mPln.XAxis;
+        var v = offset * mPln.YAxis;
+        var w = offset * mPln.ZAxis;
+        minU = Math.Min(minU, u);
+        minV = Math.Min(minV, v);
+        minW = Math.Min(minW, w);
+        maxU = Math.Max(maxU, u);
+        maxV = Math.Max(maxV, v);
+        maxW = Math.Max(maxW, w);
+      }
+      var extentX = frame.ToCanonicalLength(maxU - minU);
+      var extentY = frame.ToCanonicalLength(maxV - minV);
+      var extentZ = frame.ToCanonicalLength(maxW - minW);
+
       List<Point3d> points = new List<Point3d>();
       var seedHash = new StableHash64();
-      seedHash.Add(bbox.Min.X).Add(bbox.Min.Y).Add(bbox.Min.Z)
-              .Add(bbox.Max.X).Add(bbox.Max.Y).Add(bbox.Max.Z)
-              .Add(soilVolume).Add(parNum);
+      seedHash.Add(extentX).Add(extentY).Add(extentZ).Add(parNum);
       var random = new Random(seedHash.ToSeed());
 
-      // Generate points inside the soil volume
+      // Generate points inside the canonical soil volume.
       for (int i = 0; i < parNum * 10; i++) {
-        double x = random.NextDouble() * (bbox.Max.X - bbox.Min.X) + bbox.Min.X;
-        double y = random.NextDouble() * (bbox.Max.Y - bbox.Min.Y) + bbox.Min.Y;
-        double z = random.NextDouble() * (bbox.Max.Z - bbox.Min.Z) + bbox.Min.Z;
+        double x = random.NextDouble() * extentX;
+        double y = random.NextDouble() * extentY;
+        double z = random.NextDouble() * extentZ;
 
         Point3d pt = new Point3d(x, y, z);
-        if (soilVol.IsPointInside(pt, 0.001, false))
+        if (canonicalMesh.IsPointInside(pt, 0.001, false))
           points.Add(pt);
       }
 
-      // Eliminate until the `parNum` is reached
-      cppUtils.SampleElim(points, soilVolume, 3, parNum, out List<Point3d> resPt);
+      // Eliminate until the requested count is reached.
+      cppUtils.SampleElim(points, parNum, 3, parNum, out List<Point3d> resPt);
 
       // build the map
-      var sMap3d = new SoilMap3d(mPln);
+      var sMap3d = new SoilMap3d(mPln, frame);
       sMap3d.BuildMap(resPt);
 
       // Output the soil map
       DA.SetData("SoilMap3d", sMap3d);
-      DA.SetDataList("Map Points", resPt);
+      DA.SetDataList("Map Points", resPt.Select(frame.ToWorld));
     }
   }
   /// <summary>
@@ -358,15 +437,19 @@ namespace BeingAliveLanguage {
         }
       }
 
-      var rootProps = new RootProp(anchor, formMode, steps, branchN);
-      var envProps = new EnvProp(envToggle, envRange, envAtt, envRep);
+      var frame = sMap.frame;
+      var canonicalAnchor = frame.ToCanonical(anchor);
+      var canonicalEnvAtt = envAtt.Select(curve => RootFrameUtils.ToCanonical(frame, curve)).ToList();
+      var canonicalEnvRep = envRep.Select(curve => RootFrameUtils.ToCanonical(frame, curve)).ToList();
+      var rootProps = new RootProp(canonicalAnchor, formMode, steps, branchN);
+      var envProps = new EnvProp(envToggle, envRange, canonicalEnvAtt, canonicalEnvRep);
 
       var root = new RootSectional(sMap, rootProps, envProps, seed);
 
       root.Grow();
 
-      DA.SetDataList(0, root.rootCrvMain);
-      DA.SetDataList(1, root.rootCrvRest);
+      DA.SetDataList(0, RootFrameUtils.ToWorld(frame, root.rootCrvMain));
+      DA.SetDataList(1, RootFrameUtils.ToWorld(frame, root.rootCrvRest));
     }
   }
 
@@ -497,19 +580,23 @@ namespace BeingAliveLanguage {
           }
       }
 
-      var root =
-          new RootPlanar(sMap, anchor, scale, phase, divN, envAtt, envRep, envRange, envToggle);
+      var frame = sMap.frame;
+      var canonicalAnchor = frame.ToCanonical(anchor);
+      var canonicalEnvAtt = envAtt.Select(curve => RootFrameUtils.ToCanonical(frame, curve)).ToList();
+      var canonicalEnvRep = envRep.Select(curve => RootFrameUtils.ToCanonical(frame, curve)).ToList();
+      var root = new RootPlanar(sMap, canonicalAnchor, scale, phase, divN, canonicalEnvAtt,
+                                canonicalEnvRep, envRange, envToggle);
       var (rtRes, rtAbs) = root.GrowRoot();
 
       var allRt = rtRes.Aggregate(new List<Line>(), (x, y) => x.Concat(y).ToList());
 
-      DA.SetDataList(0, allRt);
-      DA.SetDataList(1, rtRes[0]);
-      DA.SetDataList(2, rtRes[1]);
-      DA.SetDataList(3, rtRes[2]);
-      DA.SetDataList(4, rtRes[3]);
-      DA.SetDataList(5, rtRes[4]);
-      DA.SetDataList(6, rtAbs);
+      DA.SetDataList(0, allRt.Select(line => RootFrameUtils.ToWorld(frame, line)));
+      DA.SetDataList(1, rtRes[0].Select(line => RootFrameUtils.ToWorld(frame, line)));
+      DA.SetDataList(2, rtRes[1].Select(line => RootFrameUtils.ToWorld(frame, line)));
+      DA.SetDataList(3, rtRes[2].Select(line => RootFrameUtils.ToWorld(frame, line)));
+      DA.SetDataList(4, rtRes[3].Select(line => RootFrameUtils.ToWorld(frame, line)));
+      DA.SetDataList(5, rtRes[4].Select(line => RootFrameUtils.ToWorld(frame, line)));
+      DA.SetDataList(6, rtAbs.Select(line => RootFrameUtils.ToWorld(frame, line)));
     }
   }
 
@@ -574,6 +661,9 @@ namespace BeingAliveLanguage {
       }
       DA.GetData("Disperse", ref disperse);
 
+      var frame = sMap.frame;
+      inLine = inLine.Select(line => RootFrameUtils.ToCanonical(frame, line)).ToList();
+
       var ptSet = new HashSet<string>();
       foreach (var ln in inLine) {
         var key = Utils.PtString(ln.PointAt(0), 4) + Utils.PtString(ln.PointAt(1), 4);
@@ -602,7 +692,8 @@ namespace BeingAliveLanguage {
           // omCol.Add(segCol);
 
           var path = new GH_Path(i);
-          omTree.AppendRange(segCol.Select(x => new GH_Line(x)), path);
+          omTree.AppendRange(
+              segCol.Select(x => new GH_Line(RootFrameUtils.ToWorld(frame, x))), path);
         }
 
         DA.SetDataTree(0, omTree);
@@ -630,7 +721,7 @@ namespace BeingAliveLanguage {
         List<Polyline> soilT = new List<Polyline>();
         foreach (Curve c in soilCrv) {
           c.TryGetPolyline(out Polyline ply);
-          soilT.Add(ply);
+          soilT.Add(RootFrameUtils.ToCanonical(frame, ply));
         }
 
         // 1. find the nearest triangles
@@ -638,12 +729,9 @@ namespace BeingAliveLanguage {
         var kdMap =
             new KdTree<double, Point3d>(2, new KdTree.Math.DoubleMath(), AddDuplicateBehavior.Skip);
 
-        var toLocal = Transform.ChangeBasis(Plane.WorldXY, sMap.mPln);
         foreach (var pl in soilT) {
           var cen = (pl[0] + pl[1] + pl[2]) / 3;
-          var originalCen = cen;
-          cen.Transform(toLocal);
-          kdMap.Add(new[] { cen.X, cen.Y }, originalCen);
+          kdMap.Add(new[] { cen.X, cen.Y }, cen);
         }
 
         // HashSet<string> allTriCenStr = new HashSet<string>(cenMap.Keys);
@@ -656,7 +744,6 @@ namespace BeingAliveLanguage {
 
           crv.DivideByCount(6, true, out Point3d[] pts);
           foreach (var p in pts) {
-            p.Transform(toLocal);
             var res = kdMap.GetNearestNeighbours(new[] { p.X, p.Y }, 4);
 
             foreach (var r in res) neighbourTriCen.Add(Utils.PtString(r.Value));
@@ -696,7 +783,8 @@ namespace BeingAliveLanguage {
 
         for (int i = 0; i < omRes.Count; i++) {
           var path = new GH_Path(i);
-          omTree.AppendRange(omRes[i].Select(x => new GH_Line(x)), path);
+          omTree.AppendRange(
+              omRes[i].Select(x => new GH_Line(RootFrameUtils.ToWorld(frame, x))), path);
         }
 
         DA.SetDataTree(0, omTree);
@@ -788,11 +876,14 @@ namespace BeingAliveLanguage {
       //   grow upon.");
       // }
 
-      if (sMap.mPln != tInfo.pln) {
+      if (sMap.worldPlane != tInfo.pln) {
         AddRuntimeMessage(
             GH_RuntimeMessageLevel.Warning,
             "Tree plane and SoilMap plane does not match. This may cause issues for the root drawing.");
       }
+
+      var frame = sMap.frame;
+      tInfo = RootFrameUtils.ToCanonical(frame, tInfo);
 
       // ! get anchor + determin root size based on tree size
       var anchorPt = sMap.GetNearestPoint(tInfo.pln.Origin);
@@ -1107,9 +1198,9 @@ namespace BeingAliveLanguage {
       }
 
       // ! export all
-      DA.SetDataList("RootMain", mainRoot);
-      DA.SetDataList("RootNew", newRoot);
-      DA.SetDataList("RootDead", deadRoot);
+      DA.SetDataList("RootMain", RootFrameUtils.ToWorld(frame, mainRoot));
+      DA.SetDataList("RootNew", RootFrameUtils.ToWorld(frame, newRoot));
+      DA.SetDataList("RootDead", RootFrameUtils.ToWorld(frame, deadRoot));
     }
     /// <summary>
     /// Creates fancy boundary lines around centerlines
@@ -1336,25 +1427,39 @@ namespace BeingAliveLanguage {
         // Process each tree
         for (int treeIdx = 0; treeIdx < tInfoList.Count; treeIdx++) {
           var tInfo = tInfoList[treeIdx];
-          var anchorPt = tInfo.pln.Origin;
-          var curPhase = tInfo.phase;
-          var curUnitLen = tInfo.unitLen;
-          var seed = tInfo.seed;
+          var worldAnchor = tInfo.pln.Origin;
+          var growthInfo = sMap3d == null
+                               ? tInfo
+                               : RootFrameUtils.ToCanonical(sMap3d.frame, tInfo);
+          var growthAnchor = sMap3d == null
+                                 ? worldAnchor
+                                 : sMap3d.frame.ToCanonical(worldAnchor);
 
           // Draw Roots based on the current phase
-          var rootTree3D = new RootTree3D(sMap3d, tInfo.pln, anchorPt, curUnitLen, curPhase, 6,
-                                          toggleExplorer, seed);
+          var rootTree3D = new RootTree3D(sMap3d, growthInfo.pln, growthAnchor,
+                                          growthInfo.unitLen, growthInfo.phase, 6,
+                                          toggleExplorer, growthInfo.seed);
           string msg = rootTree3D.GrowRoot();
           if (msg != "Success") {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"Tree {treeIdx}: {msg}");
           }
 
           // Cache the unscaled results for this tree
-          mCachedTapRootsList.Add(rootTree3D.GetRootTapByPhase());
-          mCachedMasterRootsList.Add(rootTree3D.GetRootMasterByPhase());
-          mCachedExplorerRootsList.Add(rootTree3D.GetRootExplorerByPhase());
-          mCachedDeadRootsList.Add(rootTree3D.GetRootDeadByPhase());
-          mCachedAnchorList.Add(anchorPt);
+          var tapRoots = rootTree3D.GetRootTapByPhase();
+          var masterRoots = rootTree3D.GetRootMasterByPhase();
+          var explorerRoots = rootTree3D.GetRootExplorerByPhase();
+          var deadRoots = rootTree3D.GetRootDeadByPhase();
+          if (sMap3d != null) {
+            tapRoots = RootFrameUtils.ToWorld(sMap3d.frame, tapRoots);
+            masterRoots = RootFrameUtils.ToWorld(sMap3d.frame, masterRoots);
+            explorerRoots = RootFrameUtils.ToWorld(sMap3d.frame, explorerRoots);
+            deadRoots = RootFrameUtils.ToWorld(sMap3d.frame, deadRoots);
+          }
+          mCachedTapRootsList.Add(tapRoots);
+          mCachedMasterRootsList.Add(masterRoots);
+          mCachedExplorerRootsList.Add(explorerRoots);
+          mCachedDeadRootsList.Add(deadRoots);
+          mCachedAnchorList.Add(worldAnchor);
         }
         
         // Update cache keys

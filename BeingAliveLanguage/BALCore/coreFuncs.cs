@@ -131,6 +131,12 @@ namespace BeingAliveLanguage
       /// <returns></returns>
       public static Mesh CreateCylinderMesh(Curve curve, double radius, int segments = 8)
       {
+        return CreateCylinderMesh(curve, radius, segments, Vector3d.Zero);
+      }
+
+      public static Mesh CreateCylinderMesh(Curve curve, double radius, int segments,
+                                            Vector3d orientation)
+      {
         if (curve == null || !curve.IsValid || !(radius > 0.0) || !double.IsFinite(radius))
           return null;
 
@@ -140,9 +146,13 @@ namespace BeingAliveLanguage
         Point3d startPoint = curve.PointAtStart;
         Point3d endPoint = curve.PointAtEnd;
 
-        // Create circles at start and end
-        Plane startPlane = new Plane(startPoint, curve.TangentAtStart);
-        Plane endPlane = new Plane(endPoint, curve.TangentAtEnd);
+        Vector3d startTangent = curve.TangentAtStart;
+        Vector3d endTangent = curve.TangentAtEnd;
+        if (!startTangent.Unitize() || !endTangent.Unitize())
+          return null;
+
+        Plane startPlane = CylinderPlane(startPoint, startTangent, orientation);
+        Plane endPlane = CylinderPlane(endPoint, endTangent, orientation);
         Circle startCircle = new Circle(startPlane, radius);
         Circle endCircle = new Circle(endPlane, radius);
 
@@ -175,14 +185,14 @@ namespace BeingAliveLanguage
         // Add faces for start cap
         for (int i = 1; i < segments - 1; i++)
         {
-          cylinderMesh.Faces.AddFace(0, i, i + 1);
+          cylinderMesh.Faces.AddFace(0, i + 1, i);
         }
 
         // Add faces for end cap
         int endStart = segments;
         for (int i = 1; i < segments - 1; i++)
         {
-          cylinderMesh.Faces.AddFace(endStart, endStart + i + 1, endStart + i);
+          cylinderMesh.Faces.AddFace(endStart, endStart + i, endStart + i + 1);
         }
 
         cylinderMesh.Normals.ComputeNormals();
@@ -191,54 +201,289 @@ namespace BeingAliveLanguage
         return cylinderMesh;
       }
 
+      private static Plane CylinderPlane(Point3d origin, Vector3d tangent,
+                                         Vector3d orientation)
+      {
+        Vector3d xAxis = orientation - tangent * (orientation * tangent);
+        if (!xAxis.Unitize())
+          return new Plane(origin, tangent);
+
+        Vector3d yAxis = Vector3d.CrossProduct(tangent, xAxis);
+        if (!yAxis.Unitize())
+          return new Plane(origin, tangent);
+        return new Plane(origin, xAxis, yAxis);
+      }
+
       public static Mesh MergeMeshes(ref Mesh mesh1, ref Mesh mesh2)
       {
-        // Ensure both meshes are valid
-        if (!mesh1.IsValid || !mesh2.IsValid)
+        try
         {
-          throw new ArgumentException("Both input meshes must be valid.");
+          if (mesh1 == null || mesh2 == null || !mesh1.IsValid || !mesh2.IsValid)
+            return new Mesh();
+
+          Mesh first = mesh1.DuplicateMesh();
+          Mesh second = mesh2.DuplicateMesh();
+
+          BoundingBox bounds = first.GetBoundingBox(true);
+          bounds.Union(second.GetBoundingBox(true));
+          double diagonal = bounds.Diagonal.Length;
+          if (!bounds.IsValid || !(diagonal > 0.0) || !double.IsFinite(diagonal))
+            return new Mesh();
+
+          // The normalized frame: the centre of the common box is the origin, and the diagonal
+          // of the box is 10. The fixed tolerances of Rhino are then relative to the tree size.
+          Point3d center = bounds.Center;
+          double scale = 10.0 / diagonal;
+          if (!double.IsFinite(scale))
+            return new Mesh();
+          var modelPoints = new Dictionary<Point3d, Point3d>();
+          if (!NormalizeSolid(first, center, scale, modelPoints) ||
+              !NormalizeSolid(second, center, scale, modelPoints))
+            return AppendMeshes(mesh1, mesh2);
+
+          Mesh result = null;
+          try
+          {
+            Mesh[] union = Mesh.CreateBooleanUnion(new[] { first, second });
+            if (union != null && union.Length == 1 && PrepareSolid(union[0]))
+              result = union[0];
+          }
+          catch (Exception)
+          {
+            result = null;
+          }
+
+          if (result == null)
+            result = SplitAndJoin(first, second);
+          // The last result has all faces of the two solids, also those in the interior.
+          // It is closed, and its outside is the outside of the union.
+          if (result == null)
+            result = AppendMeshes(first, second);
+
+          RestoreModelVertices(result, center, scale, modelPoints);
+          return result;
         }
-
-        // Create a copy of the meshes to avoid modifying the originals
-        Mesh copyMesh1 = mesh1.DuplicateMesh();
-        Mesh copyMesh2 = mesh2.DuplicateMesh();
-
-        // Find the intersection of the two meshes
-        var intersectionCurves = Intersection.MeshMeshAccurate(copyMesh1, copyMesh2, 0.0001);
-
-        if (intersectionCurves == null)
+        catch (Exception)
         {
-          ////throw new InvalidOperationException("The meshes do not intersect.");
-          Mesh jointMesh = new Mesh();
-          jointMesh.Append(copyMesh1);
-          jointMesh.Append(copyMesh2);
-
-          return jointMesh;
+          try
+          {
+            return AppendMeshes(mesh1, mesh2);
+          }
+          catch (Exception)
+          {
+            return new Mesh();
+          }
         }
-
-        // Split both meshes along the intersection curves
-        var cuttingCrv = intersectionCurves.Select(x => x.ToPolylineCurve());
-        var cuttedMesh1 = copyMesh1.SplitWithProjectedPolylines(cuttingCrv, 0.0001).OrderByDescending(mesh => mesh.Vertices.Count).FirstOrDefault();
-        var cuttedMesh2 = copyMesh2.SplitWithProjectedPolylines(cuttingCrv, 0.0001).OrderByDescending(mesh => mesh.Vertices.Count).FirstOrDefault();
-
-        // Combine the split meshes
-        //Mesh[] meshes = new Mesh[] { copyMesh1, copyMesh2 };
-        Mesh combinedMesh = new Mesh();
-        combinedMesh.Append(cuttedMesh1);
-        combinedMesh.Append(cuttedMesh2);
-
-        // Weld coincident vertices
-        combinedMesh.Weld(Math.PI);
-
-        // Remove internal faces
-        combinedMesh.RebuildNormals();
-        combinedMesh.ExtractNonManifoldEdges(true);
-
-        // Compact the mesh to remove any unused vertices
-        combinedMesh.Compact();
-
-        return combinedMesh;
       }
+
+      private static Mesh SplitAndJoin(Mesh first, Mesh second)
+      {
+        try
+        {
+          var intersections = Intersection.MeshMeshAccurate(first, second, 0.0001);
+          if (intersections == null || intersections.Length == 0)
+            return JoinWithoutIntersections(first, second, 0.0001);
+
+          var cuttingCurves = intersections.Select(curve => curve.ToPolylineCurve()).ToArray();
+          Mesh[] cutFirst = first.SplitWithProjectedPolylines(cuttingCurves, 0.0001);
+          Mesh[] cutSecond = second.SplitWithProjectedPolylines(cuttingCurves, 0.0001);
+          if (cutFirst == null || cutSecond == null || cutFirst.Length < 2 || cutSecond.Length < 2)
+            return null;
+
+          var combined = new Mesh();
+          foreach (Mesh piece in cutFirst)
+          {
+            if (piece == null)
+              continue;
+            if (!TryIsOutside(piece, second, 0.0001, out bool outside))
+              return null;
+            if (outside)
+              combined.Append(piece);
+          }
+          foreach (Mesh piece in cutSecond)
+          {
+            if (piece == null)
+              continue;
+            if (!TryIsOutside(piece, first, 0.0001, out bool outside))
+              return null;
+            if (outside)
+              combined.Append(piece);
+          }
+          if (combined.Faces.Count == 0)
+            return null;
+          combined.Vertices.CombineIdentical(true, true);
+          combined.Weld(Math.PI);
+          combined.RebuildNormals();
+          combined.ExtractNonManifoldEdges(true);
+          combined.Compact();
+          return PrepareSolid(combined) ? combined : null;
+        }
+        catch (Exception)
+        {
+          return null;
+        }
+      }
+
+      private static Mesh JoinWithoutIntersections(Mesh first, Mesh second, double tolerance)
+      {
+        bool firstInsideSecond = AllVerticesInside(first, second, tolerance);
+        bool secondInsideFirst = AllVerticesInside(second, first, tolerance);
+        if (firstInsideSecond)
+          return second.DuplicateMesh();
+        if (secondInsideFirst)
+          return first.DuplicateMesh();
+
+        if (AnyVertexInside(first, second, tolerance) || AnyVertexInside(second, first, tolerance))
+          return null;
+
+        if (!BoundingBoxesAreSeparated(first.GetBoundingBox(true),
+                                       second.GetBoundingBox(true), tolerance))
+          return null;
+
+        var combined = AppendMeshes(first, second);
+        return PrepareSolid(combined) ? combined : null;
+      }
+
+      private static bool BoundingBoxesAreSeparated(BoundingBox first, BoundingBox second,
+                                                    double tolerance)
+      {
+        for (int axis = 0; axis < 3; axis++)
+        {
+          if (first.Max[axis] < second.Min[axis] - tolerance ||
+              second.Max[axis] < first.Min[axis] - tolerance)
+            return true;
+        }
+        return false;
+      }
+
+      private static bool AllVerticesInside(Mesh source, Mesh target, double tolerance)
+      {
+        var vertices = source.Vertices.ToPoint3dArray();
+        return vertices.Length > 0 &&
+               vertices.All(point => target.IsPointInside(point, tolerance, false));
+      }
+
+      private static bool AnyVertexInside(Mesh source, Mesh target, double tolerance)
+      {
+        return source.Vertices.ToPoint3dArray()
+            .Any(point => target.IsPointInside(point, tolerance, false));
+      }
+
+      private static bool TryIsOutside(Mesh piece, Mesh other, double tolerance,
+                                       out bool outside)
+      {
+        outside = false;
+        if (piece == null || other == null || piece.Faces.Count == 0)
+          return false;
+
+        bool? firstState = null;
+        int checkedFaces = 0;
+        for (int i = 0; i < piece.Faces.Count; i++)
+        {
+          Point3d center = piece.Faces.GetFaceCenter(i);
+          if (!center.IsValid)
+            return false;
+
+          Point3d closest = other.ClosestPoint(center);
+          if (!closest.IsValid)
+            return false;
+          if (center.DistanceTo(closest) <= tolerance)
+            continue;
+
+          bool inside = other.IsPointInside(center, tolerance, false);
+          if (firstState.HasValue && firstState.Value != inside)
+            return false;
+          firstState = inside;
+          checkedFaces++;
+        }
+
+        if (!firstState.HasValue || checkedFaces < 2)
+          return false;
+        outside = !firstState.Value;
+        return true;
+      }
+
+      private static Mesh AppendMeshes(Mesh first, Mesh second)
+      {
+        var combined = new Mesh();
+        if (first != null)
+          combined.Append(first);
+        if (second != null)
+          combined.Append(second);
+        combined.Compact();
+        return combined;
+      }
+
+      /// <summary>
+      /// Move a closed mesh into the normalized frame and make it a solid with outward normals.
+      /// Each coordinate is rounded to a multiple of 2^-16. Two models that differ only by their
+      /// scale then have the same normalized vertices, and Rhino gives the same union for them.
+      /// </summary>
+      private static bool NormalizeSolid(Mesh mesh, Point3d center, double scale,
+                                         Dictionary<Point3d, Point3d> modelPoints)
+      {
+        if (mesh == null)
+          return false;
+        mesh.Vertices.UseDoublePrecisionVertices = true;
+        for (int i = 0; i < mesh.Vertices.Count; i++)
+        {
+          Point3d point = mesh.Vertices.Point3dAt(i);
+          var normalized = new Point3d(NormalizedCoordinate((point.X - center.X) * scale),
+                                       NormalizedCoordinate((point.Y - center.Y) * scale),
+                                       NormalizedCoordinate((point.Z - center.Z) * scale));
+          if (!modelPoints.ContainsKey(normalized))
+            modelPoints.Add(normalized, point);
+          mesh.Vertices.SetVertex(i, normalized.X, normalized.Y, normalized.Z);
+        }
+        mesh.Vertices.CombineIdentical(true, true);
+        return PrepareSolid(mesh);
+      }
+
+      private static double NormalizedCoordinate(double value)
+      {
+        double rounded = Math.Round(value * 65536.0) / 65536.0;
+        // A negative zero is equal to zero, but it has another hash code.
+        return rounded == 0.0 ? 0.0 : rounded;
+      }
+
+      /// <summary>
+      /// Move the vertices of the union back to model coordinates. A vertex of an input mesh
+      /// gets its model point again (exact). A new vertex gets the inverse of the normalization.
+      /// </summary>
+      private static void RestoreModelVertices(Mesh mesh, Point3d center, double scale,
+                                               Dictionary<Point3d, Point3d> modelPoints)
+      {
+        mesh.Vertices.UseDoublePrecisionVertices = true;
+        for (int i = 0; i < mesh.Vertices.Count; i++)
+        {
+          Point3d point = mesh.Vertices.Point3dAt(i);
+          var key = new Point3d(point.X == 0.0 ? 0.0 : point.X, point.Y == 0.0 ? 0.0 : point.Y,
+                                point.Z == 0.0 ? 0.0 : point.Z);
+          if (!modelPoints.TryGetValue(key, out Point3d model))
+            model = new Point3d(point.X / scale + center.X, point.Y / scale + center.Y,
+                                point.Z / scale + center.Z);
+          mesh.Vertices.SetVertex(i, model.X, model.Y, model.Z);
+        }
+        mesh.Normals.ComputeNormals();
+      }
+
+      private static bool PrepareSolid(Mesh mesh)
+      {
+        if (mesh == null || !mesh.IsValid || !mesh.IsClosed)
+          return false;
+        // The faces of a closed mesh can have two directions (the trunk cylinder has them).
+        // Rhino then reads a part of the solid as a cavity, and the union loses that part.
+        mesh.UnifyNormals();
+        int orientation = mesh.SolidOrientation();
+        if (orientation < 0)
+        {
+          mesh.Flip(true, true, true, true);
+          orientation = mesh.SolidOrientation();
+        }
+        mesh.Normals.ComputeNormals();
+        return orientation > 0 && mesh.IsValid && mesh.IsClosed;
+      }
+
     }
 
     static class MathUtils

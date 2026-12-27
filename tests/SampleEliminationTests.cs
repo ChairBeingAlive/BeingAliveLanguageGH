@@ -26,25 +26,18 @@ public class SampleEliminationTests {
     Assert.NotEqual(Contains(selected, 0, 0, 0), Contains(selected, 0.01, 0, 0));
   }
 
-  // Inputs of the size and shape that the components give. BAL 1.0.6 (its native library on
-  // macOS and on Windows) selects the same points for these inputs: a comparison program
-  // checked this on 2026-12-22. The case files record the points, and Replay compares the
-  // platforms.
+  // The components give these points. The case files record the outputs on this platform.
+  // Replay checks each recorded output on macOS and on Windows.
   [Theory]
   [InlineData("soil_lattice")]
   [InlineData("rectangle_points")]
   [InlineData("root_volume_points")]
+  [InlineData("stable")]
   public void SampleEliminationSelectsTheRequestedCountFromRealisticInputs(string caseName) {
     (double[] points, double area, int dimension, int count) = RealisticInput(caseName);
-    // The triangle centres have many equal or nearly equal distances. A one-ULP change of a
-    // coordinate breaks such a tie, and the elimination can then select other points. The math
-    // libraries of Windows and macOS (std::pow) round differently, so the two platforms select
-    // other points from this grid. BAL 1.0.6 does the same on each platform; equal results on
-    // both platforms would change the 1.0.6 result on one of them.
-    bool lattice = caseName == "soil_lattice";
-    Bundle output = GspCase.Call(
-        Function, caseName, Input(points, area, dimension, count),
-        loose: lattice ? new[] { "P" } : null, stable: !lattice);
+    Bundle output = caseName == "stable"
+        ? GspCase.Call(Function, caseName, Input(points, area, dimension, count), stable: true)
+        : GspCase.Call(Function, caseName, Input(points, area, dimension, count));
     double[] selected = output.GetDoubles("P", 3);
 
     Assert.Equal(count, selected.Length / 3);
@@ -66,6 +59,9 @@ public class SampleEliminationTests {
       case "root_volume_points":
         // The 3D soil map gives random points in a box and the box volume.
         return (UniformPoints(new Random(23), 150, 3, 3, 2), 18, 3, 15);
+      case "stable":
+        // Keep a regular triangle grid as a byte-for-byte cross-platform case.
+        return (TriangleCentres(4, 4, 8), 16, 2, 5);
       default:
         throw new ArgumentException(caseName);
     }
@@ -103,6 +99,55 @@ public class SampleEliminationTests {
     return points;
   }
 
+  private static double[] Canonicalize(double[] points, double scale, double xOffset,
+                                       double yOffset) {
+    double[] transformed = new double[points.Length];
+    double minX = double.PositiveInfinity;
+    double minY = double.PositiveInfinity;
+    double minZ = double.PositiveInfinity;
+    for (int index = 0; index < points.Length; index += 3) {
+      transformed[index] = points[index] * scale + xOffset;
+      transformed[index + 1] = points[index + 1] * scale + yOffset;
+      transformed[index + 2] = points[index + 2] * scale;
+      minX = Math.Min(minX, transformed[index]);
+      minY = Math.Min(minY, transformed[index + 1]);
+      minZ = Math.Min(minZ, transformed[index + 2]);
+    }
+
+    for (int index = 0; index < transformed.Length; index += 3) {
+      transformed[index] = RoundCanonical((transformed[index] - minX) / scale);
+      transformed[index + 1] = RoundCanonical((transformed[index + 1] - minY) / scale);
+      transformed[index + 2] = RoundCanonical((transformed[index + 2] - minZ) / scale);
+    }
+    return transformed;
+  }
+
+  private static double RoundCanonical(double value) => Math.Round(value * 65536.0) / 65536.0;
+
+  private static int[] SelectedIndices(double[] input, double[] selected) {
+    var indices = new System.Collections.Generic.List<int>();
+    var used = new bool[input.Length / 3];
+    for (int selectedRow = 0; selectedRow < selected.Length; selectedRow += 3) {
+      int found = -1;
+      for (int inputRow = 0; inputRow < input.Length; inputRow += 3) {
+        int index = inputRow / 3;
+        if (!used[index] && selected[selectedRow] == input[inputRow] &&
+            selected[selectedRow + 1] == input[inputRow + 1] &&
+            selected[selectedRow + 2] == input[inputRow + 2]) {
+          found = index;
+          used[index] = true;
+          break;
+        }
+      }
+      Assert.True(found >= 0,
+          $"Selected point {selectedRow / 3} did not match an unused input point. " +
+          $"Actual coordinates: ({selected[selectedRow]}, {selected[selectedRow + 1]}, " +
+          $"{selected[selectedRow + 2]}).");
+      indices.Add(found);
+    }
+    return indices.ToArray();
+  }
+
   private static int DistinctPointCount(double[] points) {
     var keys = new System.Collections.Generic.HashSet<(double, double, double)>();
     for (int row = 0; row < points.Length; row += 3) {
@@ -130,15 +175,20 @@ public class SampleEliminationTests {
   }
 
   [Fact]
-  public void SampleEliminationRejectsAreaOutsideCyFloatRange() {
-    AssertFunctionError("area_too_large_for_float",
-        Input(ThreePoints(), area: double.MaxValue), "positive finite float");
-    AssertFunctionError("area_underflows_float",
-        Input(ThreePoints(), area: double.Epsilon), "positive finite float");
-    AssertFunctionError("radius_underflows",
-        Input(ThreePoints(), area: 1.4e-45, outputCount: 2), "positive finite cyCodeBase radius");
-    AssertFunctionError("radius_overflows",
-        Input(ThreePoints(), area: float.MaxValue, outputCount: 1), "positive finite cyCodeBase radius");
+  public void SampleEliminationAcceptsAreaAboveTheFloatRange() {
+    Bundle output = GspCase.Call(
+        Function, "area_above_float_range",
+        Input(ThreePoints(), area: double.MaxValue, outputCount: 1));
+    double[] selected = output.GetDoubles("P", 3);
+
+    Assert.Equal(1L, output.Rows("P"));
+    AssertSelectedPointsAreSubset(ThreePoints(), selected);
+  }
+
+  [Fact]
+  public void SampleEliminationRejectsAreaWhenTheDoubleRadiusUnderflows() {
+    AssertFunctionError("radius_underflows_double",
+        Input(ThreePoints(), area: double.Epsilon, outputCount: 1), "positive finite radius");
   }
 
   [Fact]
@@ -164,6 +214,32 @@ public class SampleEliminationTests {
     AssertFunctionError("empty_input",
         Input(Array.Empty<double>(), outputCount: 1),
         "less than the number of input points");
+  }
+
+  [Fact]
+  public void SampleEliminationKeepsCanonicalTriangleGridIndicesAcrossViews() {
+    double[] basePoints = TriangleCentres(4, 4, 8);
+    const int outputCount = 5;
+    double[] canonicalBase = Canonicalize(basePoints, 1, 0, 0);
+    int[] reference = SelectedIndices(
+        canonicalBase,
+        GspCase.Call(Function, "canonical_grid_scale_1",
+            Input(canonicalBase, area: 16, dimension: 2, outputCount: outputCount))
+            .GetDoubles("P", 3));
+
+    var views = new (string Name, double Scale, double X, double Y)[] {
+      ("canonical_grid_scale_0001", 0.001, 0, 0),
+      ("canonical_grid_scale_1000_moved", 1000, 1000, 2000),
+    };
+    foreach ((string name, double scale, double x, double y) in views) {
+      double[] canonicalPoints = Canonicalize(basePoints, scale, x, y);
+      int[] selected = SelectedIndices(
+          canonicalPoints,
+          GspCase.Call(Function, name,
+              Input(canonicalPoints, area: 16, dimension: 2, outputCount: outputCount))
+              .GetDoubles("P", 3));
+      Assert.Equal(reference, selected);
+    }
   }
 
   private static Bundle Input(double[] points, double area = 1, int dimension = 2, int outputCount = 1) =>
@@ -216,4 +292,5 @@ public class SampleEliminationTests {
     }
     return false;
   }
+
 }

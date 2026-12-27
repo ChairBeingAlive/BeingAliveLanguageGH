@@ -50,6 +50,23 @@ For *Rhino 8*, users can use the embedded `PackageManager` to install the plugin
 Alternatively, users can also download and install the plugin from the Food4Rhino website:
 - [BeingAliveLanguage @ Food4Rhino](https://www.food4rhino.com/en/app/beingalivelanguage)
 
+## Changes from 1.3.0
+
+The soil, stone and root components now give the same result when the model has another scale, another position or another rotation. A check of 102 outputs in 10 placements of one model (seven scales from 0.001 to 1000, a move to (1000, 2000, 0), a turn of 30 degrees about the normal of the soil plane, and a vertical soil plane) gives the same result in each placement, with the two exceptions at the end of this list. In 1.3.0, 67 of 98 outputs changed in one placement or more. The components now make their decisions in the coordinates of the soil plane, with the unit length of the soil grid as the unit. The results of these components are thus different from 1.3.0. The components keep their identifiers, inputs and outputs.
+
+- **Urban Soil** makes correct stone polygons. 1.3.0 joined the triangles of a stone with a tolerance of 0.5 model units. For a soil rectangle of 4 by 4 with resolution 6, the stone polygons had 6% of the area that the stone ratio asks for (4 small polygons), and 96% only for a rectangle of 40 by 40 or larger. A stone polygon is now the exact outline of the triangles of the stone: the same example gives 15 polygons with 96% of the area.
+- **General Soil Separates (RndControl)** and **Urban Soil** select the same triangles at each scale, position and rotation, and on Windows and macOS. On a regular triangle grid many distances are equal, and 1.3.0 let the last digits of the coordinates select between them. The sand triangles, the silt triangles and the stones are different from 1.3.0.
+- **Root_Sectional**, **Root_Planar**, **Root_OrganicMatter** and **TreeRoot2D** draw the same roots at each scale, position and rotation. 1.3.0 had fixed distances in model units: a root stopped if the unit length of the soil map was about 0.01 or smaller, and a map point within 0.1 of the border of the map counted as a border point. These distances are now relative to the unit length of the soil map. The roots are different from 1.3.0.
+- The end of a root line on a map point is that point without a rounding error. 1.3.0 gave the point in single precision: at a coordinate of 2000, the end was off by 0.0001.
+- **SoilMap2d** has the same unit length after a rotation. For one triangle grid, 1.3.0 gave 0.6087 and, after a turn of 30 degrees, 0.5774.
+- **SoilMap3d** makes the same map points, and **TreeRoot3D** with a soil map draws the same roots, at each scale, position and rotation of the soil volume and its surface plane. The map points are different from 1.3.0. TreeRoot3D without a soil map does not change.
+- **Tree Energy Canopy** with a trunk gives the union of the branch hull and the trunk as one closed mesh, at each scale. In 1.3.0 the faces of the trunk mesh did not have one direction. The result then had less volume than the branch hull (222.57 against 223.05 for a test tree in phase 6 with a trunk radius of 0.2), and for a tree at a global scale of 0.01 it was the two meshes without a cut.
+- **Organ_Rhizome** with Symmetric off does not draw the first organ two times.
+- Exception 1: after a rotation of the tree, the triangles of the **Tree Energy Canopy** mesh can be different. The shape of the mesh is the same.
+- Exception 2: **Tree_2D** takes the small changes of its branch angles from its inputs, as in 1.2.0. A tree at another position or with another height thus has other branch angles.
+
+The point selection is the weighted sample elimination of [Cem Yuksel, “Sample Elimination for Generating Poisson Disk Sample Sets,” *Computer Graphics Forum* 34(2), 2015, pp. 25–32](https://doi.org/10.1111/cgf.12538). The plug-in now has its own implementation with integer weights, and the package does not contain cyCodeBase.
+
 ## Changes from 1.2.0
 
 - **Organ_Tuft**, **Organ_Rhizome** and **Organ_GroundRunner** with a base number of 1 give their one organ in an active phase. In 1.2.0, a symmetric organ with a base number of 1 gave an exception in phase 1.

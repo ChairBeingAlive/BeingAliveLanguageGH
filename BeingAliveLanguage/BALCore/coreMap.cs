@@ -52,27 +52,87 @@ namespace BeingAliveLanguage
   class SoilMap2d
   {
     public SoilMap2d()
+        : this(Plane.WorldXY)
     {
-      this.mPln = Plane.WorldXY;
-      this.kdMap = new KdTree<float, string>(3, new KdTree.Math.FloatMath(), AddDuplicateBehavior.Skip);
-      this.topoMap = new ConcurrentDictionary<string, List<Tuple<float, string>>>();
-      this.ptMap = new ConcurrentDictionary<string, Point3d>();
     }
 
-    //public SoilMap(in Plane pl, in string mapMode)
     public SoilMap2d(in Plane pl)
     {
-      // kd-tree map
       this.kdMap = new KdTree<float, string>(3, new KdTree.Math.FloatMath(), AddDuplicateBehavior.Skip);
-
-      // topological map
       this.topoMap = new ConcurrentDictionary<string, List<Tuple<float, string>>>();
-
-      // point map
       this.ptMap = new ConcurrentDictionary<string, Point3d>();
+      this.worldPlane = pl;
+      this.mPln = Plane.WorldXY;
+      this.frame = CanonicalFrame.FromPoints(pl, Array.Empty<Point3d>(), 1.0);
+      this.worldUnitLen = 1.0;
+    }
 
-      this.mPln = pl;
-      //this.mapMode = mapMode;
+    private static (double U, double V, double W) PlaneCoordinates(in Point3d point,
+                                                                    in Plane plane)
+    {
+      var delta = point - plane.Origin;
+      return (delta * plane.XAxis, delta * plane.YAxis, delta * plane.ZAxis);
+    }
+
+    private static double EstimateFrameUnitLength(Plane plane, List<Point3d> points)
+    {
+      if (points.Count < 2)
+        return 1.0;
+
+      var coordinates = points.Select(point => PlaneCoordinates(point, plane)).ToList();
+      double minU = coordinates.Min(value => value.U);
+      double minV = coordinates.Min(value => value.V);
+      double minW = coordinates.Min(value => value.W);
+      double sizeU = coordinates.Max(value => value.U) - minU;
+      double sizeV = coordinates.Max(value => value.V) - minV;
+      double sizeW = coordinates.Max(value => value.W) - minW;
+      double diagonal = Math.Sqrt(sizeU * sizeU + sizeV * sizeV + sizeW * sizeW);
+      double step = diagonal > 0.0 && double.IsFinite(diagonal)
+          ? diagonal / 1073741824.0
+          : 1.0;
+
+      var kept = new Dictionary<(long U, long V, long W), (double U, double V, double W)>();
+      foreach (var value in coordinates.OrderBy(value => value.U)
+                                       .ThenBy(value => value.V)
+                                       .ThenBy(value => value.W))
+      {
+        double u = value.U - minU;
+        double v = value.V - minV;
+        double w = value.W - minW;
+        var key = ((long)Math.Round(u / step), (long)Math.Round(v / step),
+                   (long)Math.Round(w / step));
+        if (!kept.ContainsKey(key))
+          kept.Add(key, (u, v, w));
+      }
+
+      var ordered = kept.OrderBy(entry => entry.Key.U)
+                        .ThenBy(entry => entry.Key.V)
+                        .ThenBy(entry => entry.Key.W)
+                        .Select(entry => entry.Value)
+                        .ToList();
+      if (ordered.Count < 2)
+        return 1.0;
+
+      int sampleCount = (int)Math.Round(Math.Min(ordered.Count * 0.4, 100.0));
+      double distanceSum = 0.0;
+      for (int sample = 0; sample < sampleCount; sample++)
+      {
+        var point = ordered[sample * ordered.Count / sampleCount];
+        double nearest = double.MaxValue;
+        foreach (var other in ordered)
+        {
+          if (other.Equals(point))
+            continue;
+          double du = point.U - other.U;
+          double dv = point.V - other.V;
+          double dw = point.W - other.W;
+          double distance = Math.Sqrt(du * du + dv * dv + dw * dw);
+          if (distance < nearest)
+            nearest = distance;
+        }
+        distanceSum += nearest;
+      }
+      return distanceSum / sampleCount;
     }
 
     private void AddNeighbour(string strLoc, int idx, in Point3d refP, in Point3d P)
@@ -195,51 +255,66 @@ namespace BeingAliveLanguage
         in ConcurrentBag<Point3d> ptLst,
         in ConcurrentBag<Polyline> polyLst)
     {
-      var points = ptLst.Concat(polyLst.SelectMany(polyline => polyline))
-                        .OrderBy(point => point.X)
-                        .ThenBy(point => point.Y)
-                        .ThenBy(point => point.Z)
-                        .ToList();
-      var uniquePoints = new List<Point3d>();
-      foreach (var pt in points)
+      var worldPoints = ptLst.Concat(polyLst.SelectMany(polyline => polyline)).ToList();
+      if (worldPoints.Count == 0)
       {
-        // for general cases, just build map and remove duplicated points
-        var kdKey = new[] { (float)pt.X, (float)pt.Y, (float)pt.Z };
-        var strLoc = Utils.PtString(pt);
-        if (kdMap.Add(kdKey, strLoc))
-        {
-          ptMap.TryAdd(strLoc, pt);
-          uniquePoints.Add(pt);
-        }
+        this.frame = CanonicalFrame.FromPoints(worldPlane, worldPoints, 1.0);
+        this.mPln = Plane.WorldXY;
+        this.unitLen = 1.0;
+        this.worldUnitLen = frame.ToWorldLength(unitLen);
+        return;
       }
 
-      // Sample a fixed subset of the sorted unique points for unitLen.
-      var tmpN = (int)Math.Round(Math.Min(uniquePoints.Count * 0.4, 100));
-      var pt10 = Enumerable.Range(0, tmpN)
-                           .Select(i => uniquePoints[i * uniquePoints.Count / tmpN])
-                           .ToList();
-      unitLen = pt10.Select(x =>
+      double frameUnitLen = EstimateFrameUnitLength(worldPlane, worldPoints);
+      this.frame = CanonicalFrame.FromPoints(worldPlane, worldPoints, frameUnitLen);
+      this.mPln = Plane.WorldXY;
+      kdMap.Clear();
+      ptMap.Clear();
+
+      var sortedWorldPoints = worldPoints
+          .OrderBy(point => PlaneCoordinates(point, worldPlane).U)
+          .ThenBy(point => PlaneCoordinates(point, worldPlane).V)
+          .ThenBy(point => PlaneCoordinates(point, worldPlane).W)
+          .ToList();
+      foreach (var point in sortedWorldPoints)
+        frame.Register(point);
+
+      var points = sortedWorldPoints.Select(frame.ToCanonical)
+                                    .OrderBy(point => point.X)
+                                    .ThenBy(point => point.Y)
+                                    .ThenBy(point => point.Z)
+                                    .ToList();
+      foreach (var point in points)
       {
-        // find the 2 nearest point and measure distance (0 and a p-p dist).
-        var res = kdMap.GetNearestNeighbours(new[] { (float)x.X, (float)x.Y, (float)x.Z }, 2);
-        var nearest2Dist = res.Select(m => ptMap[m.Value].DistanceTo(x)).ToList();
-        return nearest2Dist.Max();
-      }).Average();
+        var kdKey = new[] { (float)point.X, (float)point.Y, (float)point.Z };
+        var strLoc = Utils.PtString(point);
+        if (!ptMap.ContainsKey(strLoc) && kdMap.Add(kdKey, strLoc))
+          ptMap.TryAdd(strLoc, point);
+      }
+
+      // The unit of the frame is the unit length of the map (EstimateFrameUnitLength).
+      // The unit length in canonical coordinates is thus 1.
+      unitLen = 1.0;
+      worldUnitLen = frame.UnitLength;
     }
 
     public void BuildBound()
     {
       List<double> uLst = new List<double>();
       List<double> vLst = new List<double>();
-      foreach (var node in kdMap)
+      foreach (var pt3d in ptMap.Values)
       {
-        var pt3d = new Point3d(node.Point[0], node.Point[1], node.Point[2]);
         double u, v;
         if (mPln.ClosestParameter(pt3d, out u, out v))
         {
           uLst.Add(u);
           vLst.Add(v);
         }
+      }
+      if (uLst.Count == 0)
+      {
+        mBndParam = new Tuple<double, double, double, double>(0, 0, 0, 0);
+        return;
       }
       mBndParam = new Tuple<double, double, double, double>(uLst.Min(), uLst.Max(), vLst.Min(), vLst.Max());
     }
@@ -263,7 +338,7 @@ namespace BeingAliveLanguage
     {
       var resNode = kdMap.GetNearestNeighbours(new[] { (float)pt.X, (float)pt.Y, (float)pt.Z }, 1)[0];
 
-      return new Point3d(resNode.Point[0], resNode.Point[1], resNode.Point[2]);
+      return ptMap[resNode.Value];
     }
 
     public string GetNearestPointStr(in Point3d pt)
@@ -283,7 +358,7 @@ namespace BeingAliveLanguage
         return new List<Point3d>();
       }
 
-      var resL = resNode.Select(x => new Point3d(x.Point[0], x.Point[1], x.Point[2])).ToList();
+      var resL = resNode.Select(x => ptMap[x.Value]).ToList();
       return resL;
     }
 
@@ -340,6 +415,9 @@ namespace BeingAliveLanguage
 
 
     public Plane mPln;
+    public Plane worldPlane;
+    public CanonicalFrame frame;
+    public double worldUnitLen;
     // boundary param based on the basePlane
     Tuple<double, double, double, double> mBndParam = new Tuple<double, double, double, double>(0, 0, 0, 0);
 
@@ -375,21 +453,33 @@ namespace BeingAliveLanguage
   class SoilMap3d
   {
     public Plane mPln;
+    public Plane worldPlane;
+    public CanonicalFrame frame;
+    public double worldUnitLen;
     Tuple<double, double, double, double> mBndParam = new Tuple<double, double, double, double>(0, 0, 0, 0);
     public double unitLen = float.MaxValue;
+    private readonly bool frameIsExplicit;
 
     public SoilMap3d(in Plane pl)
+        : this(pl, CanonicalFrame.FromPoints(pl, Array.Empty<Point3d>(), 1.0), false)
     {
-      // kd-tree map
+    }
+
+    public SoilMap3d(in Plane pl, in CanonicalFrame canonicalFrame)
+        : this(pl, canonicalFrame, true)
+    {
+    }
+
+    private SoilMap3d(in Plane pl, in CanonicalFrame canonicalFrame, bool isExplicit)
+    {
       this.kdMap = new KdTree<float, string>(3, new KdTree.Math.FloatMath(), AddDuplicateBehavior.Skip);
-
-      // topological map
       this.topoMap = new ConcurrentDictionary<string, List<Tuple<float, string>>>();
-
-      // point map
       this.ptMap = new ConcurrentDictionary<string, Point3d>();
-
-      this.mPln = pl;
+      this.worldPlane = pl;
+      this.frame = canonicalFrame;
+      this.frameIsExplicit = isExplicit;
+      this.mPln = Plane.WorldXY;
+      this.worldUnitLen = frame.ToWorldLength(1.0);
     }
 
     // kd-tree map, for fast search
@@ -412,46 +502,70 @@ namespace BeingAliveLanguage
     public void BuildMap(in List<Point3d> ptLst)
     {
       if (ptLst == null || ptLst.Count == 0)
-        return;
-
-      var points = ptLst.OrderBy(point => point.X)
-                        .ThenBy(point => point.Y)
-                        .ThenBy(point => point.Z)
-                        .ToList();
-      var uniquePoints = new List<Point3d>();
-      foreach (var pt in points)
       {
-        var kdKey = new[] { (float)pt.X, (float)pt.Y, (float)pt.Z };
-        var strLoc = Utils.PtString(pt);
-        if (kdMap.Add(kdKey, strLoc))
-        {
-          ptMap.TryAdd(strLoc, pt);
-          uniquePoints.Add(pt);
-        }
+        unitLen = 1.0;
+        worldUnitLen = frame.ToWorldLength(unitLen);
+        return;
       }
 
-      var tmpN = (int)Math.Round(Math.Min(uniquePoints.Count * 0.4, 100));
-      var pt10 = Enumerable.Range(0, tmpN)
-                           .Select(i => uniquePoints[i * uniquePoints.Count / tmpN])
-                           .ToList();
-      unitLen = pt10.Select(x =>
+      var inputPoints = ptLst.ToList();
+      if (!frameIsExplicit)
       {
-        // find the 2 nearest point and measure distance (0 and a p-p dist).
-        var res = kdMap.GetNearestNeighbours(new[] { (float)x.X, (float)x.Y, (float)x.Z }, 2);
-        // Check if result is null or empty to avoid potential exceptions
-        var nearest2Dist = res.Where(m => m != null && m.Value != null && ptMap.ContainsKey(m.Value))
-                              .Select(m => ptMap[m.Value].DistanceTo(x))
-                              .ToList();
+        frame = CanonicalFrame.FromPoints(worldPlane, inputPoints, 1.0);
+        foreach (var point in inputPoints)
+          frame.Register(point);
+        inputPoints = inputPoints.Select(frame.ToCanonical).ToList();
+      }
 
-        return nearest2Dist.Count > 0 ? nearest2Dist.Max() : 0.0;
-      }).Average(); // Apply Average() to convert IEnumerable<double> to double
+      mPln = Plane.WorldXY;
+      kdMap.Clear();
+      ptMap.Clear();
+      var points = inputPoints.OrderBy(point => point.X)
+                              .ThenBy(point => point.Y)
+                              .ThenBy(point => point.Z)
+                              .ToList();
+      var uniquePoints = new List<Point3d>();
+      foreach (var point in points)
+      {
+        var kdKey = new[] { (float)point.X, (float)point.Y, (float)point.Z };
+        var strLoc = Utils.PtString(point);
+        if (!ptMap.ContainsKey(strLoc) && kdMap.Add(kdKey, strLoc) &&
+            ptMap.TryAdd(strLoc, point))
+          uniquePoints.Add(point);
+      }
+
+      unitLen = EstimateCanonicalUnitLength(uniquePoints);
+      worldUnitLen = frame.ToWorldLength(unitLen);
+    }
+
+    private double EstimateCanonicalUnitLength(List<Point3d> points)
+    {
+      if (points.Count < 2)
+        return 1.0;
+
+      int sampleCount = (int)Math.Round(Math.Min(points.Count * 0.4, 100.0));
+      double sum = 0.0;
+      for (int i = 0; i < sampleCount; i++)
+      {
+        var point = points[i * points.Count / sampleCount];
+        var nearest = kdMap.GetNearestNeighbours(
+            new[] { (float)point.X, (float)point.Y, (float)point.Z }, 2);
+        double maximum = 0.0;
+        foreach (var node in nearest)
+        {
+          if (ptMap.TryGetValue(node.Value, out Point3d other))
+            maximum = Math.Max(maximum, point.DistanceTo(other));
+        }
+        sum += maximum;
+      }
+      return sum / sampleCount;
     }
 
     public Point3d GetNearestPoint(in Point3d pt)
     {
       var resNode = kdMap.GetNearestNeighbours(new[] { (float)pt.X, (float)pt.Y, (float)pt.Z }, 1)[0];
 
-      return new Point3d(resNode.Point[0], resNode.Point[1], resNode.Point[2]);
+      return ptMap[resNode.Value];
     }
 
     public string GetNearestPointStr(in Point3d pt)
@@ -470,7 +584,7 @@ namespace BeingAliveLanguage
         return new List<Point3d>();
       }
 
-      var resL = resNode.Select(x => new Point3d(x.Point[0], x.Point[1], x.Point[2])).ToList();
+      var resL = resNode.Select(x => ptMap[x.Value]).ToList();
       return resL;
     }
 
@@ -537,7 +651,7 @@ namespace BeingAliveLanguage
       foreach (var node in resNode)
       {
         if (node == null) continue;
-        var nPt = new Point3d(node.Point[0], node.Point[1], node.Point[2]);
+        if (!ptMap.TryGetValue(node.Value, out Point3d nPt)) continue;
         double d = pt.DistanceTo(nPt);
         if (d > 1e-8) { sum += d; count++; }
       }
@@ -565,7 +679,7 @@ namespace BeingAliveLanguage
       foreach (var node in resNode)
       {
         if (node == null) continue;
-        var nPt = new Point3d(node.Point[0], node.Point[1], node.Point[2]);
+        if (!ptMap.TryGetValue(node.Value, out Point3d nPt)) continue;
         centroid += nPt;
         double d = pt.DistanceTo(nPt);
         if (d > 1e-8) distSum += d;
