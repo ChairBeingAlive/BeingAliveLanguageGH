@@ -1025,7 +1025,10 @@ namespace BeingAliveLanguage
           var p1 = tri[curIdx + 1];
           var p2 = tri[(curIdx + 2) % 3];
 
-          if ((p1 - p0).Length < (p2 - p0).Length)
+          // The longer leg from the right angle becomes p1. If the two legs have the same
+          // length within 1e-9, keep the sequence of the vertices: the rounding of the
+          // coordinates must not select the leg.
+          if ((p1 - p0).Length < (p2 - p0).Length * (1.0 - 1e-9))
             (p1, p2) = (p2, p1); // swap p1, p2
 
           var mid = new Point3d[] { 0.5 * (p0 + p1), 0.5 * (p1 + p2) };

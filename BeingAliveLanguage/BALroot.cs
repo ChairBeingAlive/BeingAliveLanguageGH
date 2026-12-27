@@ -47,7 +47,26 @@ namespace BeingAliveLanguage {
       if (value == null)
         return null;
 
+      // Move the points that define the curve with frame.ToWorld. A point on a map point then
+      // gets the exact model point. A transform of the curve gives it with a rounding error.
       var result = value.DuplicateCurve();
+      if (result is LineCurve line) {
+        line.Line = new Line(frame.ToWorld(line.Line.From), frame.ToWorld(line.Line.To));
+        return line;
+      }
+      if (result is PolylineCurve polyline) {
+        for (int i = 0; i < polyline.PointCount; i++)
+          polyline.SetPoint(i, frame.ToWorld(polyline.Point(i)));
+        return polyline;
+      }
+      if (result is NurbsCurve nurbs) {
+        for (int i = 0; i < nurbs.Points.Count; i++) {
+          ControlPoint point = nurbs.Points[i];
+          nurbs.Points.SetPoint(i, frame.ToWorld(point.Location), point.Weight);
+        }
+        return nurbs;
+      }
+
       result.Transform(frame.CanonicalToWorld);
       return result;
     }
@@ -141,6 +160,13 @@ namespace BeingAliveLanguage {
       }
 
       sMap.BuildMap(conPt, conPoly);
+      // A root needs a second map point to grow to. 1.3.0 and the versions before it threw
+      // "Sequence contains no elements" for such an input.
+      if (sMap.ptMap.Count < 2) {
+        AddRuntimeMessage(GH_RuntimeMessageLevel.Error,
+                          "The soil map needs 2 points or more at different places.");
+        return;
+      }
       sMap.BuildBound();
 
       DA.SetData(0, sMap);

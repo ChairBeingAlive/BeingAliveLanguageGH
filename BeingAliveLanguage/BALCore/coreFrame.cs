@@ -71,7 +71,9 @@ namespace BeingAliveLanguage {
       return new Plane(ToCanonical(plane.Origin), x, y);
     }
 
-    public double ToCanonicalLength(double length) => Round(length / UnitLength);
+    // A length gets 21 significant bits (a relative step of about 1e-6), not the grid of the
+    // points: a length far below one unit must not become zero.
+    public double ToCanonicalLength(double length) => RoundSignificant(length / UnitLength);
 
     public double ToWorldLength(double length) => length * UnitLength;
 
@@ -98,6 +100,14 @@ namespace BeingAliveLanguage {
           Round(axis * axes.XAxis),
           Round(axis * axes.YAxis),
           Round(axis * axes.ZAxis));
+    }
+
+    private static double RoundSignificant(double value) {
+      if (value == 0.0 || !double.IsFinite(value))
+        return value;
+
+      double scale = Math.ScaleB(1.0, 20 - Math.ILogB(Math.Abs(value)));
+      return Math.Round(value * scale) / scale;
     }
 
     private static double Round(double value) {

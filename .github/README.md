@@ -62,6 +62,8 @@ The soil, stone and root components now give the same result when the model has 
 - **SoilMap3d** makes the same map points, and **TreeRoot3D** with a soil map draws the same roots, at each scale, position and rotation of the soil volume and its surface plane. The map points are different from 1.3.0. TreeRoot3D without a soil map does not change.
 - **Tree Energy Canopy** with a trunk gives the union of the branch hull and the trunk as one closed mesh, at each scale. In 1.3.0 the faces of the trunk mesh did not have one direction. The result then had less volume than the branch hull (222.57 against 223.05 for a test tree in phase 6 with a trunk radius of 0.2), and for a tree at a global scale of 0.01 it was the two meshes without a cut.
 - **Organ_Rhizome** with Symmetric off does not draw the first organ two times.
+- **General Soil Separates** and **General Soil Separates (RndControl)** round a silt triangle count that is at a half (within 1e-9) to the even number. The count then does not depend on the last digits of the triangle areas.
+- **SoilMap2d** gives the error "The soil map needs 2 points or more at different places." for one point. 1.3.0 gave "Sequence contains no elements".
 - Exception 1: after a rotation of the tree, the triangles of the **Tree Energy Canopy** mesh can be different. The shape of the mesh is the same.
 - Exception 2: **Tree_2D** takes the small changes of its branch angles from its inputs, as in 1.2.0. A tree at another position or with another height thus has other branch angles.
 
