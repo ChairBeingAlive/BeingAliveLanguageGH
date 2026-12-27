@@ -19,6 +19,7 @@ The script language is Python 3 of Rhino 8 (CPython with Python.NET).
 """
 
 import hashlib
+import math
 import os
 import shutil
 import tempfile
@@ -89,6 +90,130 @@ def make_mesh(vertices, faces):
     for face in faces:
         mesh.Faces.AddFace(*face)
     return mesh
+
+
+def _is_second_triangle_of_quad(input_faces, quad_face, triangle_rows, appended_face):
+    """Return whether an appended row completes the split of one input quad.
+
+    Rhino gives the rows (a, b, c) and (a, c, d), or the rows (a, b, d) and (b, c, d). If a
+    Rhino version gives another pattern, the map fails and the test reports it.
+    """
+    offset = 4 * quad_face
+    a, b, c, d = input_faces[offset : offset + 4]
+    if len({a, b, c, d}) != 4:
+        return False
+    first = triangle_rows[4 * quad_face : 4 * quad_face + 3]
+    second = triangle_rows[4 * appended_face : 4 * appended_face + 3]
+    return (first == [a, b, c] and second == [a, c, d]) or (
+        first == [a, b, d] and second == [b, c, d]
+    )
+
+
+def _triangle_source_faces(input_faces, triangle_rows):
+    """Map converted triangle rows to input faces from Rhino's row order."""
+    if len(input_faces) % 4 or len(triangle_rows) % 4:
+        raise AssertionError("mesh face arrays must have four values per row")
+    face_count = len(input_faces) // 4
+    triangle_count = len(triangle_rows) // 4
+    if triangle_count < face_count:
+        raise AssertionError("Rhino returned fewer triangle rows than input faces")
+
+    sources = list(range(face_count)) + [0] * (triangle_count - face_count)
+    appended_face = face_count
+    for face in range(face_count):
+        if appended_face == triangle_count:
+            break
+        if input_faces[4 * face + 2] == input_faces[4 * face + 3]:
+            continue
+        if _is_second_triangle_of_quad(
+            input_faces, face, triangle_rows, appended_face
+        ):
+            sources[appended_face] = face
+            appended_face += 1
+    if appended_face != triangle_count:
+        raise AssertionError(
+            f"could not map appended triangle row {appended_face} to an input quad face"
+        )
+    return sources
+
+
+def _converted_triangle_rows(mesh):
+    """Return input faces, Rhino's converted rows and their source faces."""
+    input_faces = list(mesh.Faces.ToIntArray(False))
+    duplicate = mesh.DuplicateMesh()
+    try:
+        duplicate.Faces.ConvertQuadsToTriangles()
+        triangle_rows = list(duplicate.Faces.ToIntArray(False))
+    finally:
+        duplicate.Dispose()
+    sources = _triangle_source_faces(input_faces, triangle_rows)
+    return input_faces, triangle_rows, sources
+
+
+def _equal_diagonals(points, a, b, c, d, double_precision):
+    """Apply the core diagonal tolerance to four Rhino points.
+
+    A diagonal of length 0 is not a tie: Rhino then uses the other diagonal.
+    """
+    first = points[a]
+    second = points[c]
+    p = math.sqrt(
+        (first.X - second.X) ** 2
+        + (first.Y - second.Y) ** 2
+        + (first.Z - second.Z) ** 2
+    )
+    first = points[b]
+    second = points[d]
+    q = math.sqrt(
+        (first.X - second.X) ** 2
+        + (first.Y - second.Y) ** 2
+        + (first.Z - second.Z) ** 2
+    )
+    longer = max(p, q)
+    maximum_coordinate = max(
+        abs(coordinate)
+        for index in (a, b, c, d)
+        for coordinate in (points[index].X, points[index].Y, points[index].Z)
+    )
+    step = maximum_coordinate * (2.0**-52 if double_precision else 2.0**-23)
+    return min(p, q) > 0.0 and abs(p - q) < max(1e-6 * longer, 4 * step)
+
+
+def triangulated_mesh(mesh):
+    """Return a new triangle mesh with the rows that a `.triangles()` function receives.
+
+    The new mesh has the vertices of `mesh` at the same indices and in the same precision.
+    Face i is row i. The rows are the rows of Rhino's ConvertQuadsToTriangles() on a
+    duplicate, and a quad with equal diagonals has the a-c rows (rule 12 of core/AGENTS.md).
+    This function is a second implementation of the rule. It does not call the C# adapter.
+    """
+    input_faces, triangle_rows, sources = _converted_triangle_rows(mesh)
+    points = mesh.Vertices.ToPoint3dArray()
+    face_count = len(input_faces) // 4
+    double_precision = bool(mesh.Vertices.UseDoublePrecisionVertices)
+    for row in range(face_count, len(sources)):
+        offset = 4 * sources[row]
+        a, b, c, d = input_faces[offset : offset + 4]
+        if not _equal_diagonals(points, a, b, c, d, double_precision):
+            continue
+        triangle_rows[4 * sources[row] : 4 * sources[row] + 4] = [a, b, c, c]
+        triangle_rows[4 * row : 4 * row + 4] = [a, c, d, d]
+
+    result = Rhino.Geometry.Mesh()
+    result.Vertices.UseDoublePrecisionVertices = double_precision
+    for point in points:
+        result.Vertices.Add(point)
+    for offset in range(0, len(triangle_rows), 4):
+        result.Faces.AddFace(
+            triangle_rows[offset], triangle_rows[offset + 1], triangle_rows[offset + 2]
+        )
+    return result
+
+
+def triangle_source_faces(mesh):
+    """Return the index of the input face for each row of triangulated_mesh(mesh)."""
+    input_faces, triangle_rows, _ = _converted_triangle_rows(mesh)
+    return _triangle_source_faces(input_faces, triangle_rows)
 
 
 def _managed_assembly_name(path):
@@ -566,9 +691,170 @@ class Plugin:
         )
         expect_equal(
             list(self.get(entries["t.F"], "Data")),
-            [0, 1, 2, 0, 2, 3, 1, 4, 2],
+            [0, 1, 2, 1, 4, 2, 0, 2, 3],
             "the array F of AddMesh with MeshFaces.Triangles",
         )
+        expect_equal(mesh.Faces.QuadCount, 1, "the input quad count after AddMesh")
+
+        def check_triangle_conversion(triangle_mesh, label):
+            quad_count = triangle_mesh.Faces.QuadCount
+            reference = triangulated_mesh(triangle_mesh)
+            expected = []
+            for face_index in range(reference.Faces.Count):
+                face = reference.Faces[face_index]
+                expected.extend((face.A, face.B, face.C))
+            reference.Dispose()
+            expected_sources = triangle_source_faces(triangle_mesh)
+
+            triangle_bundle = System.Activator.CreateInstance(self.find_type("Gsp.Bundle"))
+            self.call_static(
+                "Gsp.BundleRhinoExtensions",
+                "AddMesh",
+                triangle_bundle,
+                triangle_mesh,
+                "",
+                System.Enum.Parse(mode, "Triangles"),
+            )
+            triangle_entries = {
+                str(self.get(entry, "Name")): entry
+                for entry in self.get(triangle_bundle, "Entries")
+            }
+            actual = list(self.get(triangle_entries["F"], "Data"))
+            expect_equal(actual, expected, label + " triangle rows")
+            expected_vertices = [
+                value
+                for vertex in triangle_mesh.Vertices.ToPoint3dArray()
+                for value in (vertex.X, vertex.Y, vertex.Z)
+            ]
+            expect_equal(
+                list(self.get(triangle_entries["V"], "Data")),
+                expected_vertices,
+                label + " input vertices",
+            )
+
+            sources = list(
+                self.call_static(
+                    "Gsp.BundleRhinoExtensions", "TriangleSourceFaces", triangle_mesh
+                )
+            )
+            expect_equal(len(sources), len(expected) // 3, label + " source map length")
+            expect_equal(sources, expected_sources, label + " source map")
+            for row, source_face in enumerate(sources):
+                face = triangle_mesh.Faces[source_face]
+                face_vertices = (face.A, face.B, face.C, face.D)
+                row_vertices = actual[3 * row : 3 * row + 3]
+                expect(
+                    all(vertex in face_vertices for vertex in row_vertices),
+                    f"{label} triangle row {row} does not belong to source face {source_face}",
+                )
+            expect_equal(
+                triangle_mesh.Faces.QuadCount,
+                quad_count,
+                label + " input quad count after conversion calls",
+            )
+            return actual, sources
+
+        short_diagonal = make_mesh(
+            [(0, 0, 0), (1, 0, 0), (1, 1, 0.5), (0, 1, 0)], [(0, 1, 2, 3)]
+        )
+        short_rows, short_sources = check_triangle_conversion(short_diagonal, "short diagonal")
+        expect_equal(short_rows, [0, 1, 3, 1, 2, 3], "the short diagonal split")
+        expect_equal(short_sources, [0, 0], "the short diagonal source map")
+
+        strip_vertices = [
+            (float(x), float(y), 0.3 * x * y)
+            for y in range(2)
+            for x in range(4)
+        ]
+        strip = make_mesh(
+            strip_vertices,
+            [(0, 1, 5, 4), (1, 2, 5), (2, 6, 5), (2, 3, 7, 6)],
+        )
+        strip_rows, strip_sources = check_triangle_conversion(strip, "curved strip")
+        expect_equal(
+            strip_rows,
+            [0, 1, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 1, 5, 4, 3, 7, 6],
+            "the curved strip triangle rows",
+        )
+        expect_equal(strip_sources, [0, 1, 2, 3, 0, 3], "the curved strip source map")
+
+        sphere = Rhino.Geometry.Mesh.CreateFromSphere(
+            Rhino.Geometry.Sphere(Rhino.Geometry.Point3d.Origin, 1.0), 20, 10
+        )
+        sphere_rows, sphere_sources = check_triangle_conversion(sphere, "sphere")
+        sphere_face_count = sphere.Faces.Count
+        for face_index in range(sphere_face_count):
+            face = sphere.Faces[face_index]
+            if not face.IsQuad:
+                continue
+            expect_equal(
+                tuple(sphere_rows[3 * face_index : 3 * face_index + 3]),
+                (face.A, face.B, face.C),
+                f"sphere face {face_index} first a-c triangle",
+            )
+            appended = [
+                row
+                for row in range(sphere_face_count, len(sphere_sources))
+                if sphere_sources[row] == face_index
+            ]
+            expect_equal(len(appended), 1, f"sphere face {face_index} appended row count")
+            row = appended[0]
+            expect_equal(
+                tuple(sphere_rows[3 * row : 3 * row + 3]),
+                (face.A, face.C, face.D),
+                f"sphere face {face_index} second a-c triangle",
+            )
+
+        translated = sphere.DuplicateMesh()
+        translated.Transform(Rhino.Geometry.Transform.Translation(10.0, 0.0, 0.0))
+        translated_rows, _ = check_triangle_conversion(translated, "translated sphere")
+        expect_equal(translated_rows, sphere_rows, "translated sphere triangle rows")
+
+        rotated = sphere.DuplicateMesh()
+        rotated.Transform(
+            Rhino.Geometry.Transform.Rotation(
+                math.radians(30.0),
+                Rhino.Geometry.Vector3d.ZAxis,
+                Rhino.Geometry.Point3d.Origin,
+            )
+        )
+        rotated_rows, _ = check_triangle_conversion(rotated, "rotated sphere")
+        expect_equal(rotated_rows, sphere_rows, "rotated sphere triangle rows")
+
+        single_precision = sphere.DuplicateMesh()
+        single_precision.Transform(
+            Rhino.Geometry.Transform.Translation(1000.0, 2000.0, 0.0)
+        )
+        single_precision.Vertices.UseDoublePrecisionVertices = False
+        single_rows, _ = check_triangle_conversion(single_precision, "single-precision sphere")
+        expect_equal(single_rows, sphere_rows, "single-precision sphere triangle rows")
+
+        for difference, expected in (
+            (5e-7, [0, 1, 2, 0, 2, 3]),
+            (2e-6, [0, 1, 3, 1, 2, 3]),
+        ):
+            near_tie = make_mesh(
+                [
+                    (0, 0, 0),
+                    (1, 0, 0),
+                    (1 + difference, 1 + difference, 0),
+                    (0, 1, 0),
+                ],
+                [(0, 1, 2, 3)],
+            )
+            rows, _ = check_triangle_conversion(
+                near_tie, f"flat quad with e={difference}"
+            )
+            expect_equal(rows, expected, f"flat quad rows with e={difference}")
+
+        triangle_mesh = make_mesh(
+            [(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)]
+        )
+        triangle_rows, triangle_sources = check_triangle_conversion(
+            triangle_mesh, "triangle mesh"
+        )
+        expect_equal(triangle_rows, [0, 1, 2], "triangle-only face rows")
+        expect_equal(triangle_sources, [0], "triangle-only source map")
 
         # The native library returns the same arrays, and GetMesh makes a mesh from them.
         echo_transform = self.call_static(

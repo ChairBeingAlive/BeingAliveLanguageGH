@@ -353,7 +353,12 @@ def main():
         solved = solve_checked("BALinfoExporter", [])
         text = solved.value(0)
         gsp.expect("Native library loaded successfully from:" in text, "the library path is missing")
-        gsp.expect("Core version: 2.1.0" in text, "the core version is missing")
+        with open(os.path.join(ROOT, "core", "VERSION"), encoding="utf-8") as stream:
+            core_version = stream.read().strip()
+        gsp.expect(
+            f"Core version: {core_version}" in text,
+            f"the core version {core_version} is missing",
+        )
         with open(
             os.path.join(ROOT, "BeingAliveLanguage", "BeingAliveLanguage.csproj"),
             encoding="utf-8-sig",

@@ -11,8 +11,8 @@ namespace Gsp;
 // core/SPEC.md section 4 has the conventions: points and vectors are n x 3 f64 arrays, and
 // a mesh is the arrays "V" (n x 3 f64) and "F" (m x 3 or m x 4 i32).
 //
-// Only AddMesh and GetMesh use the class Mesh, which needs the native core of Rhino. All
-// other methods use plain structs, so a test can run them without Rhino.
+// Methods that use Mesh need Rhino. The other methods use plain structs, so tests can run
+// them without Rhino.
 internal static class BundleRhinoExtensions {
   // Adds one point as a 1 x 3 array.
   public static Bundle AddPoint(this Bundle bundle, string name, Point3d point) {
@@ -112,7 +112,9 @@ internal static class BundleRhinoExtensions {
 
   // Adds a mesh as the arrays "V" and "F". If the prefix is not empty, the names are
   // "<prefix>.V" and "<prefix>.F". The vertices keep double precision. This method does not
-  // change the mesh.
+  // change the mesh. In triangle mode, a mesh with quads gets the rows that Rhino gives for a
+  // duplicate after ConvertQuadsToTriangles(), with one exception: a quad whose two diagonals
+  // have the same length within the tolerance is split along a-c.
   public static Bundle AddMesh(this Bundle bundle,
                                Mesh mesh,
                                string prefix = "",
@@ -120,17 +122,58 @@ internal static class BundleRhinoExtensions {
     ArgumentNullException.ThrowIfNull(mesh);
     // One call into Rhino gives all faces, 4 indices each, with D == C for a triangle. A read
     // of each face is one call into native code: 200,000 calls for a mesh with 200,000 faces.
-    int[] rows = mesh.Faces.ToIntArray(false);
+    bool converted = faces == MeshFaces.Triangles && mesh.Faces.QuadCount > 0;
+    Point3d[] points = mesh.Vertices.ToPoint3dArray();
+    int[] rows;
+    if (converted) {
+      int[] inputFaces = mesh.Faces.ToIntArray(false);
+      rows = TriangulatedRows(mesh);
+      try {
+        MeshFacePacking.ReplaceTiedQuadRows(
+            inputFaces,
+            rows,
+            PointCoordinates(points),
+            mesh.Vertices.UseDoublePrecisionVertices);
+      } catch (ArgumentException error) {
+        throw new GspException(GspStatus.InternalError, error.Message);
+      }
+    } else {
+      rows = mesh.Faces.ToIntArray(false);
+    }
     int cols;
-    int[] indices = rows.Length == 4 * mesh.Faces.Count
+    int[] indices = converted || rows.Length == 4 * mesh.Faces.Count
         ? MeshFacePacking.PackQuadRows(rows, faces, out cols)
         : MeshFacePacking.PackFaces(
             mesh.Faces,
             static face => new MeshFaceIndices(face.A, face.B, face.C, face.D),
             faces,
             out cols);
-    return bundle.AddPoints(MeshName(prefix, "V"), mesh.Vertices.ToPoint3dArray())
+    return bundle.AddPoints(MeshName(prefix, "V"), points)
         .Add(MeshName(prefix, "F"), indices, indices.Length / cols, cols);
+  }
+
+  // Returns the input face for each row that AddMesh writes in triangle mode. With no quads,
+  // the triangle rows keep the input face indices. Rhino appends a row for each quad that it
+  // converts to two triangles, after the input faces and in quad order. A degenerate quad can
+  // keep one triangle and have no appended row.
+  public static int[] TriangleSourceFaces(this Mesh mesh) {
+    ArgumentNullException.ThrowIfNull(mesh);
+    int faceCount = mesh.Faces.Count;
+    if (mesh.Faces.QuadCount == 0) {
+      int[] identity = new int[faceCount];
+      for (int face = 0; face < faceCount; face++) {
+        identity[face] = face;
+      }
+      return identity;
+    }
+
+    int[] inputFaces = mesh.Faces.ToIntArray(false);
+    int[] rows = TriangulatedRows(mesh);
+    try {
+      return MeshFacePacking.MapTriangleRowsToSourceFaces(inputFaces, rows);
+    } catch (ArgumentException error) {
+      throw new GspException(GspStatus.InternalError, error.Message);
+    }
   }
 
   // Reads a mesh from the arrays "V" and "F", or from "<prefix>.V" and "<prefix>.F". The
@@ -201,6 +244,22 @@ internal static class BundleRhinoExtensions {
   // Returns the name of a mesh array: "V" or "F", or "<prefix>.V" or "<prefix>.F".
   private static string MeshName(string prefix, string name) {
     return string.IsNullOrEmpty(prefix) ? name : prefix + "." + name;
+  }
+
+  private static int[] TriangulatedRows(Mesh mesh) {
+    using Mesh duplicate = mesh.DuplicateMesh();
+    duplicate.Faces.ConvertQuadsToTriangles();
+    return duplicate.Faces.ToIntArray(false);
+  }
+
+  private static double[] PointCoordinates(Point3d[] points) {
+    double[] coordinates = new double[3 * points.Length];
+    for (int index = 0; index < points.Length; index++) {
+      coordinates[3 * index] = points[index].X;
+      coordinates[3 * index + 1] = points[index].Y;
+      coordinates[3 * index + 2] = points[index].Z;
+    }
+    return coordinates;
   }
 
   private static GspException Bad(string message) {

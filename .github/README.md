@@ -74,7 +74,7 @@ With a Seed of 0 or more, or without a Seed input, each component now gives the 
 
 ## Changes from 1.0.6
 
-The plug-in now uses GeoSharPlus core 2.1.0. Earlier builds used the `GeoSharPlusNET`, `GeoSharPlusCPP` and `Google.FlatBuffers` assemblies. The new C# core is part of `BeingAliveLanguage.gha`, and the native library is `BalNative.dll` on Windows or `libBalNative.dylib` on macOS.
+The plug-in uses the GeoSharPlus core (2.1.0 in this version, 2.3.0 now). Earlier builds used the `GeoSharPlusNET`, `GeoSharPlusCPP` and `Google.FlatBuffers` assemblies. The new C# core is part of `BeingAliveLanguage.gha`, and the native library is `BalNative.dll` on Windows or `libBalNative.dylib` on macOS.
 
 - The components keep their identifiers, inputs and outputs. Grasshopper files made with 1.0.6 open without changes.
 - The point sampling of the soil and root components gives the same points as 1.0.6 on the same operating system. A comparison of 379 inputs gave identical results on Windows and on macOS. As in 1.0.6, Windows and macOS can select different points from a regular triangle grid, where many distances are equal.
