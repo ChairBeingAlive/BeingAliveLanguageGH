@@ -321,6 +321,15 @@ namespace BeingAliveLanguage {
 
       Utils.CreateNeighbourMap(canonicalTriangles, out nbMap);
       Utils.CreateCentreMap(canonicalTriangles, out cenMap);
+      // The edge length for the compactness of a stone is the first edge of the triangle with
+      // the first centre key. It does not change while the stones grow: find it one time. A
+      // sort of all centre keys for each candidate triangle took most of the time of a large soil.
+      compactnessEdgeLength = 1.0;
+      if (cenMap.Count > 0) {
+        var firstTri = cenMap.OrderBy(entry => entry.Key, StringComparer.Ordinal)
+                             .First().Value.Item2;
+        compactnessEdgeLength = firstTri[0].DistanceTo(firstTri[1]);
+      }
       var originalTriangleByCentre = new Dictionary<string, Polyline>();
       for (int i = 0; i < canonicalTriangles.Count; i++) {
         Point3d centre = (canonicalTriangles[i][0] + canonicalTriangles[i][1] +
@@ -499,14 +508,7 @@ namespace BeingAliveLanguage {
       }
 
       // Approximate perimeter (each boundary edge contributes to perimeter)
-      // Use first triangle to estimate edge length
-      double edgeLength = 1.0;
-      if (cenMap.Count > 0) {
-        var firstTri = cenMap.OrderBy(entry => entry.Key, StringComparer.Ordinal)
-                             .First().Value.Item2;
-        edgeLength = firstTri[0].DistanceTo(firstTri[1]);
-      }
-      double perimeter = boundaryEdgeCount * edgeLength;
+      double perimeter = boundaryEdgeCount * compactnessEdgeLength;
 
       if (perimeter < 1e-10)
         return 0;
@@ -590,6 +592,8 @@ namespace BeingAliveLanguage {
     public List<List<Polyline>> stoneCollection;
 
     public Dictionary<string, ValueTuple<Point3d, Polyline>> cenMap;
+    // The edge length that CalculateCompactness uses. PickAndCluster sets it.
+    double compactnessEdgeLength = 1.0;
     public Dictionary<string, HashSet<string>> nbMap;
   }
 }
