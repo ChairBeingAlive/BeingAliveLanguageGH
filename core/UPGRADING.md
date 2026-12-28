@@ -4,6 +4,106 @@
 old core and the new core. Each section is a procedure. Do the steps in the
 given sequence.
 
+## 2.4.0
+
+### Sanitizer steps
+
+After `gsp.py update` copies core 2.4.0, follow these steps.
+
+1. On macOS, run `python3 core/tools/gsp.py check`.
+2. If a sanitizer reports a defect, read the call name and the source line in
+   the report. Fix a defect in the plugin code. A failed assertion in a
+   library means the function did not check a precondition before the call.
+   Add that check in the function.
+3. If the report names code from a dependency that the plugin cannot change,
+   add a narrow entry to `native/sanitizer-ignorelist.txt`. Follow the rule in
+   `core/AGENTS.md`.
+4. Expect the macOS job in CI to take longer. It builds the native library a
+   second time and replays the recorded and changed inputs.
+5. The core update needs no plugin file change. Do not change
+   `native/CMakeLists.txt` to enable the sanitizer steps.
+
+The sanitizer build uses AddressSanitizer and UndefinedBehaviorSanitizer. It
+also enables assertions with `-UNDEBUG`.
+
+A replay run uses one worker for all calls until a call stops it or times out.
+Successful calls share cache values while their worker runs. If a call stops
+the worker or times out, replay reports the call and starts a replacement
+worker with empty caches for the next call.
+
+### Install test
+
+`core/tools/gsp_install_test.py` is new. It runs the install test of a plugin:
+Grasshopper loads the installed package, and it opens and solves the `.gh`
+files that earlier versions of the plugin saved. The test needs Rhino 8.
+
+1. Add `tests/compat/install-test.json` with the Yak package name and the
+   Grasshopper library ID of the plugin. `core/AGENTS.md` gives the format.
+2. Put `.gh` files that earlier versions of the plugin saved in
+   `tests/compat/`.
+3. Before the next release, install the package of the CI run. Then run
+   `python3 core/tools/gsp_install_test.py run --version X.Y.Z`.
+4. After the release, install the package from the package server. Then run
+   the command again.
+
+### Start Rhino for one run
+
+`gsp_rhino.py` and `gsp_install_test.py` have the new option `--start-rhino`.
+With this option, the tool starts a Rhino for the run and closes it at the
+end. If a Rhino is open, the tool starts no Rhino and stops with exit code 3.
+Without the option, the tools use the Rhino that is open, as before.
+
+## 2.3.1
+
+`AddMesh(mesh, prefix, MeshFaces.Triangles)` now gives triangle rows when Rhino
+does not convert a quad. Core 2.3.0 gave the error text
+`MeshFaces.Triangles cannot split quad faces; the caller must give triangles.`
+A mesh that worked with core 2.3.0 keeps its rows.
+
+If input face `f` stays a quad row `(a, b, c, d)` after Rhino conversion, use
+one triangle `(b, c, d)` when `a == b`, `(c, d, a)` when `b == c`, or
+`(a, b, c)` when `d == a`, if the face has exactly three different indices.
+For any other unconverted quad, if `b == d` and `a != c`, use `(a, b, d)` and
+`(b, c, d)`. In all other cases, use `(a, b, c)` and `(a, c, d)`. Keep the
+first row at the input face index. Append second rows after all first rows, in
+input face order. The equal-diagonal rule from core 2.3.0 applies only to quads
+that Rhino split.
+
+In triangle mode, `AddMesh` reports one warning when Rhino leaves one or more
+quad rows unconverted. Let `N` be the number of unconverted quads, `K` the
+number that gives one row, and `M` the number that gives two rows. `N = K + M`.
+The warning uses one to three sentences. Its first sentence is:
+
+- `Rhino cannot split 1 quad face of the mesh into triangles: the face has a repeated vertex, or its opposite corners are at the same place.` when `N = 1`.
+- `Rhino cannot split {N} quad faces of the mesh into triangles: each face has a repeated vertex, or its opposite corners are at the same place.` when `N > 1`.
+
+Add this sentence only when `K > 0`:
+
+- `1 face has three different vertices and is used as one triangle.` when `K = 1`.
+- `{K} faces have three different vertices, and each is used as one triangle.` when `K > 1`.
+
+Add this sentence only when `M > 0`:
+
+- `1 face has no area, and its triangles have no area.` when `M = 1`.
+- `{M} faces have no area, and their triangles have no area.` when `M > 1`.
+
+After `gsp.py update` copies core 2.3.1, follow these steps.
+
+1. Find each function that declares `.triangles()`. A function can now receive
+   a row with a repeated index from a quad. It could already receive a repeated
+   index from a triangle face, such as `(a, a, c)`. Replace any test that
+   expects the old error with row and source-map expectations.
+2. Call `mesh.TriangleSourceFaces()` without a `mesh.Faces.QuadCount`
+   condition. This method returns the identity map when the mesh has no quad
+   row.
+3. Compare triangle rows with `gsp.triangulated_mesh(mesh)`. Compare source
+   face indices with `gsp.triangle_source_faces(mesh)`.
+4. If a test compares the warnings from the original quad mesh with the
+   warnings from `gsp.triangulated_mesh(mesh)`, add the `AddMesh` warning to
+   the expected warnings when Rhino leaves one or more quad rows unconverted.
+   The harness helper does not report this warning.
+5. Run `python3 core/tools/gsp.py check`. Then run the Rhino test.
+
 ## 2.3.0
 
 `AddMesh(mesh, prefix, MeshFaces.Triangles)` splits a quad along a-c if its
