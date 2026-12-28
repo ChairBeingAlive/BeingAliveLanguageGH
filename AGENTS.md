@@ -12,7 +12,7 @@ Read `core/UPGRADING.md` before you change the core version or its API.
 - `native/` contains this plug-in's C++ functions and CMake files.
 - `BeingAliveLanguage/` contains the Grasshopper plug-in project and C# code.
 - `tests/` contains native tests, case files and the Rhino smoke test.
-- `tests/compat/` contains Grasshopper files that earlier versions saved. Its README gives their content and their use.
+- `tests/compat/` contains Grasshopper files that earlier versions saved. Its README gives their content and their use. Before and after a release, run the install test with the installed package: `python3 core/tools/gsp_install_test.py run --version X.Y.Z`.
 - `scripts/` contains version and package tools.
 - `artifacts/` contains generated build and package files. Do not commit its output.
 

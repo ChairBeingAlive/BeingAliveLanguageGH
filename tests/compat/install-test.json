@@ -1,0 +1,9 @@
+{
+  "plugin": {"name": "BeingAliveLanguage", "id": "43e47992-4a44-4951-9f57-30300cfe12a2"},
+  "files": [
+    {"file": "bal-1.0.6-all.gh"},
+    {"file": "bal-1.0.6-wired.gh"},
+    {"file": "bal-1.1.0-mac-all.gh"},
+    {"file": "bal-1.1.0-mac-wired.gh"}
+  ]
+}
