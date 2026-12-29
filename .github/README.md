@@ -50,6 +50,14 @@ For *Rhino 8*, users can use the embedded `PackageManager` to install the plugin
 Alternatively, users can also download and install the plugin from the Food4Rhino website:
 - [BeingAliveLanguage @ Food4Rhino](https://www.food4rhino.com/en/app/beingalivelanguage)
 
+## Changes from 1.4.0
+
+Version 1.4.1 does not change the components. Each component gives the result of 1.4.0, and Grasshopper files open without a change.
+
+- The plug-in uses GeoSharPlus core 2.4.0. Version 1.4.0 used core 2.3.0. **BAL_Info** shows the core version.
+- For developers: on macOS, the acceptance command also builds the native library with AddressSanitizer, UndefinedBehaviorSanitizer and assertions, and it replays the recorded calls with changed inputs. This check found no defect in the native code of the plug-in.
+- For developers: the Rhino test compares 102 results in 10 placements of one model. The repository has an install test, with Grasshopper files of earlier versions in `tests/compat/`.
+
 ## Changes from 1.3.0
 
 The soil, stone and root components now give the same result when the model has another scale, another position or another rotation. A check of 102 outputs in 10 placements of one model (seven scales from 0.001 to 1000, a move to (1000, 2000, 0), a turn of 30 degrees about the normal of the soil plane, and a vertical soil plane) gives the same result in each placement, with the two exceptions at the end of this list. In 1.3.0, 67 of 98 outputs changed in one placement or more. The components now make their decisions in the coordinates of the soil plane, with the unit length of the soil grid as the unit. The results of these components are thus different from 1.3.0. The components keep their identifiers, inputs and outputs.
