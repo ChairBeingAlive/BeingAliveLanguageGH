@@ -121,6 +121,8 @@ python3 core/tools/gsp_rhino.py
 
 The test writes its report to `artifacts/rhino-test/report.txt`.
 
+The test also solves one chain of soil, root, tree and canopy components in 10 placements of one model: seven scales from 0.001 to 1000, a move, a turn of 30 degrees and a vertical soil plane. It compares 102 results with the reference placement. `tests/rhino_similarity.py` has the chain and the two exceptions that [Changes from 1.3.0](#changes-from-130) gives.
+
 ## Build a Yak package
 
 Build the plug-in for Windows and macOS. Then prepare and check the package from the repository root:

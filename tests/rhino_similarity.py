@@ -1,4 +1,21 @@
-"""Test soil, root, and canopy results after similarity transforms."""
+"""Rhino tests for results that must not depend on the placement of the model.
+
+`tests/rhino_smoke.py` runs these tests with `register`.
+
+The first test solves one chain of soil, root, tree and canopy components in ten placements
+of one model (`CHAIN_VIEWS`): seven scales from 0.001 to 1000, a move, a turn of 30 degrees
+about the normal of the soil plane, and a vertical soil plane. Each of its 102 results must be
+the result of the view "1", in the coordinates of the view. `comparison_rule` has the two
+exceptions. `.github/README.md` describes them under "Changes from 1.3.0":
+
+- Tree 2D takes the noise of its branch angles from a hash of its inputs. The test does not
+  compare the results of Tree 2D.
+- After a rotation, and for a trunk that is as wide as the branch hull, the triangles of the
+  Tree Energy Canopy mesh can be different. The test then compares the box of the mesh.
+
+If a new result must not depend on the placement, add it to `run_chain`, and change the
+number of labels in `compare_chains`.
+"""
 
 import math
 
@@ -44,6 +61,19 @@ VIEWS = (
     View("1"),
     View("0.01", 0.01),
     View("100", 100.0),
+    View("moved", 1.0, origin=(1000.0, 2000.0, 0.0)),
+    View("turned", 1.0, turn_degrees=30.0),
+    View("vertical", vertical=True),
+)
+
+CHAIN_VIEWS = (
+    View("1"),
+    View("0.001", 0.001),
+    View("0.01", 0.01),
+    View("0.1", 0.1),
+    View("10", 10.0),
+    View("100", 100.0),
+    View("1000", 1000.0),
     View("moved", 1.0, origin=(1000.0, 2000.0, 0.0)),
     View("turned", 1.0, turn_degrees=30.0),
     View("vertical", vertical=True),
@@ -118,28 +148,30 @@ def counts(result):
     return tuple(sum(len(branch) for branch in output) for output in result["values"])
 
 
-def expect_same(gsp, actual, expected, label, view_name):
+def difference(actual, expected):
+    """Return a text for the difference between two results, or None for equal results."""
     if actual == expected:
-        return
+        return None
 
+    if not isinstance(actual, dict) or not isinstance(expected, dict):
+        return f"values actual {actual!r}, expected {expected!r}"
     if actual["errors"] != expected["errors"]:
-        detail = f"errors actual {actual['errors']!r}, expected {expected['errors']!r}"
-    elif actual["warnings"] != expected["warnings"]:
-        detail = f"warnings actual {actual['warnings']!r}, expected {expected['warnings']!r}"
-    elif actual["remarks"] != expected["remarks"]:
-        detail = f"remarks actual {actual['remarks']!r}, expected {expected['remarks']!r}"
-    elif actual["paths"] != expected["paths"]:
-        detail = f"paths actual {actual['paths']!r}, expected {expected['paths']!r}"
-    else:
-        detail = (
-            f"counts actual {counts(actual)!r}, expected {counts(expected)!r}; "
-            f"branch sizes actual {tuple(tuple(map(len, output)) for output in actual['values'])!r}, "
-            f"expected {tuple(tuple(map(len, output)) for output in expected['values'])!r}"
-        )
-        detail += f"; first actual values {str(actual['values'])[:240]!r}"
-        detail += f"; first expected values {str(expected['values'])[:240]!r}"
+        return f"errors actual {actual['errors']!r}, expected {expected['errors']!r}"
+    if actual["warnings"] != expected["warnings"]:
+        return f"warnings actual {actual['warnings']!r}, expected {expected['warnings']!r}"
+    if actual["remarks"] != expected["remarks"]:
+        return f"remarks actual {actual['remarks']!r}, expected {expected['remarks']!r}"
+    if actual["paths"] != expected["paths"]:
+        return f"paths actual {actual['paths']!r}, expected {expected['paths']!r}"
 
-    gsp.expect(False, f"{label} in view {view_name}: {detail}")
+    detail = (
+        f"counts actual {counts(actual)!r}, expected {counts(expected)!r}; "
+        f"branch sizes actual {tuple(tuple(map(len, output)) for output in actual['values'])!r}, "
+        f"expected {tuple(tuple(map(len, output)) for output in expected['values'])!r}"
+    )
+    detail += f"; first actual values {str(actual['values'])[:240]!r}"
+    detail += f"; first expected values {str(expected['values'])[:240]!r}"
+    return detail
 
 
 def get_member(value, name):
@@ -159,13 +191,193 @@ def solve(plugin, component, inputs):
     return plugin.solve(component, inputs)
 
 
-def first(solved, index):
+def first(solved, index=0):
+    if solved is None or solved.errors:
+        return None
     values = solved.values(index)
     return values[0] if values else None
 
 
-def make_cube(view):
-    corners = (
+def run_chain(plugin, view):
+    """Solve the chain in one view. Return the result of each label."""
+    scale = view.scale
+    size = 4.0
+    results = {}
+
+    def step(label, component, inputs):
+        solved = solve(plugin, component, inputs)
+        results[label] = outcome(solved, view)
+        return solved
+
+    def number(label, value):
+        results[label] = ("number", round(value, 4))
+
+    rectangle = G.Rectangle3d(view.plane(), size * scale, size * scale)
+    info = first(step("soil info", "BALsoilAnalysis", [0.4, 0.3, 0.3]))
+    for resolution in (3, 6):
+        tag = f"res {resolution}"
+        base_solved = step(f"soil base {tag}", "BALsoilBase", [rectangle, resolution, False])
+        base = first(base_solved)
+        if base is None or info is None:
+            continue
+        triangles = base_solved.values(1)
+        general = step(
+            f"general soil {tag}",
+            "BALsoilDiagramGeneral",
+            [base, info, None, 31],
+        )
+        for stage in (1, 4, 8):
+            step(
+                f"general soil with control {tag} stage {stage}",
+                "BALsoilDiagramGeneral_RndControl",
+                [base, info, None, 47, stage],
+            )
+        step(
+            f"urban soil {tag} without stones",
+            "BALsoilDiagramUrban",
+            [base, 0.3, 0.4, 0.2, [0.0], [2.0], 0.1, 17, 0.5],
+        )
+        for name, ratios, sizes, clay, seed in (
+            ("A", [0.5], [5.0], 0.25, 17),
+            ("B", [0.2, 0.2], [1.0, 4.0], 0.3, 5),
+        ):
+            step(
+                f"urban soil {tag} stones {name}",
+                "BALsoilDiagramUrban",
+                [base, 0.0, clay, clay, ratios, sizes, 0.0, seed, 0.5],
+            )
+            exact = step(
+                f"urban soil {tag} stones {name} offset ratio 1",
+                "BALsoilDiagramUrban",
+                [base, 0.0, clay, clay, ratios, sizes, 0.0, seed, 1.0],
+            )
+            if exact is not None and not exact.errors:
+                stones = exact.values(3)
+                area = sum(
+                    polygon_area(curve, view)
+                    for curve in stones
+                    if curve is not None
+                )
+                number(
+                    f"urban soil {tag} stones {name}: stone area / target area",
+                    area / (sum(ratios) * size * size),
+                )
+                number(
+                    f"urban soil {tag} stones {name}: outlines with fewer than 3 corners",
+                    sum(
+                        1
+                        for curve in stones
+                        if curve is not None
+                        and (
+                            not curve.TryGetPolyline()[0]
+                            or curve.TryGetPolyline()[1].Count < 4
+                        )
+                    ),
+                )
+        if general is not None and not general.errors:
+            soil = general.values(3)
+            step(f"water {tag}", "BALsoilWaterOffset", [info, soil, 0.5])
+            step(
+                f"organic matter inner {tag}",
+                "BALsoilOrganicMatterInner",
+                [base, info, soil, 0.4],
+            )
+            step(
+                f"organic matter top {tag}",
+                "BALsoilOrganicMatterTop",
+                [base, 2, 0.4],
+            )
+        for kind, geometry in (("triangles", triangles), ("rectangle", [rectangle])):
+            soil_map = first(
+                step(
+                    f"soil map 2D of {kind} {tag}",
+                    "BALSoilMap2d",
+                    [view.plane(), geometry],
+                )
+            )
+            if soil_map is None:
+                continue
+            unit = map_unit(soil_map)
+            number(f"soil map 2D of {kind} {tag}: unit length", unit / scale)
+            for where, anchor in (
+                ("middle", view.point(size / 2, size / 2)),
+                ("top", view.point(size / 2, size)),
+            ):
+                for steps in (2, 5):
+                    step(
+                        f"root sectional {kind} {tag} anchor {where} steps {steps}",
+                        "BALRootSectional",
+                        [soil_map, anchor, steps, 2, 13, None, None, 5.0, False],
+                    )
+                for phase in (2, 4):
+                    planar = step(
+                        f"root planar {kind} {tag} anchor {where} phase {phase}",
+                        "BALRootPlanar",
+                        [soil_map, anchor, 1.0, phase, 3, None, None, 5.0, False],
+                    )
+                    if phase == 4 and planar is not None and not planar.errors and planar.values(0):
+                        step(
+                            f"root organic matter {kind} {tag} anchor {where}",
+                            "BALRootOM",
+                            [soil_map, planar.values(0), False, None, None],
+                        )
+            if kind == "triangles":
+                tree = step(
+                    f"tree 2D for {tag}",
+                    "BALtree2d",
+                    [[view.plane(size / 2, size)], [10.0 * unit], [3], [35.0], [95.0]],
+                )
+                tree_info = first(tree, 4)
+                if tree_info is not None:
+                    step(f"tree root 2D {tag}", "BALtreeRoot2d", [tree_info, soil_map])
+
+    def compose(plane, phase):
+        solved = step(
+            f"tree 3D composer phase {phase}",
+            "BALtree3dComposer",
+            [plane, scale, 1.0, 50.0, 35.0, phase, 29, False, 0, "bal-probe"],
+        )
+        tree = first(solved)
+        if tree is None:
+            return None
+        wrapper_type = plugin.find_type("Tree3DWrapper")
+        wrapper = harness.System.Activator.CreateInstance(
+            wrapper_type,
+            harness.System.Array[harness.System.Object]([tree]),
+        )
+        return step(
+            f"tree 3D renderer phase {phase}",
+            "BALtree3dRenderer",
+            [[wrapper], "bal-probe"],
+        )
+
+    for phase in (2, 6):
+        rendered = compose(view.plane(), phase)
+        if rendered is None or rendered.errors:
+            continue
+        trunks = rendered.values(0)
+        branches = rendered.values(1) + rendered.values(2)
+        if branches:
+            step(
+                f"energy canopy phase {phase} without trunk",
+                "BALtreeEnergyCanopy",
+                [None, None, branches],
+            )
+            for radius in (0.2, 1.0):
+                step(
+                    f"energy canopy phase {phase} trunk radius {radius}",
+                    "BALtreeEnergyCanopy",
+                    [trunks, [radius * scale], branches],
+                )
+        tree_info = first(rendered, 3)
+        if phase == 6 and tree_info is not None:
+            step(
+                "tree root 3D without map",
+                "BALtreeRoot3d",
+                [[tree_info], None, False, 1.0],
+            )
+
+    corners = [
         (0.1, 0.2, 0.3),
         (1.1, 0.2, 0.3),
         (1.1, 1.2, 0.3),
@@ -174,139 +386,50 @@ def make_cube(view):
         (1.1, 0.2, 1.3),
         (1.1, 1.2, 1.3),
         (0.1, 1.2, 1.3),
-    )
-    faces = (
+    ]
+    faces = [
         (0, 3, 2, 1),
         (4, 5, 6, 7),
         (0, 1, 5, 4),
         (1, 2, 6, 5),
         (2, 3, 7, 6),
         (3, 0, 4, 7),
+    ]
+    world = [view.point(*corner) for corner in corners]
+    mesh = harness.make_mesh(
+        [(point.X, point.Y, point.Z) for point in world],
+        faces,
     )
-    points = [view.point(*corner) for corner in corners]
-    return harness.make_mesh(
-        [(point.X, point.Y, point.Z) for point in points], faces
-    )
-
-
-def run_chain(plugin, view):
-    scale = view.scale
-    size = 4.0
-    results = {}
-
-    base_solution = solve(
-        plugin, "BALsoilBase", [G.Rectangle3d(view.plane(), size * scale, size * scale), 6, False]
-    )
-    base = first(base_solution, 0)
-    triangles = base_solution.values(1)
-    info = first(solve(plugin, "BALsoilAnalysis", [0.4, 0.3, 0.3]), 0)
-    results["soil base"] = outcome(base_solution, view)
-    if base is None or info is None:
-        return results
-
-    for stage in (1, 4):
-        solved = solve(
-            plugin,
-            "BALsoilDiagramGeneral_RndControl",
-            [base, info, None, 47, stage],
-        )
-        results[f"general soil stage {stage}"] = outcome(solved, view)
-
-    urban = solve(
-        plugin,
-        "BALsoilDiagramUrban",
-        [base, 0.0, 0.25, 0.25, [0.5], [5.0], 0.0, 17, 0.5],
-    )
-    results["urban soil"] = outcome(urban, view)
-
-    map_2d_result = solve(plugin, "BALSoilMap2d", [view.plane(), triangles])
-    soil_map = first(map_2d_result, 0)
-    if soil_map is not None:
-        results["soil map 2d unit length"] = (
-            outcome(map_2d_result, view),
-            ("unit", rounded(map_unit(soil_map) / scale)),
-        )
-        anchor = view.point(size / 2.0, size / 2.0)
-        sectional = solve(
-            plugin,
-            "BALRootSectional",
-            [soil_map, anchor, 5, 2, 13, None, None, 5.0, False],
-        )
-        results["root sectional"] = outcome(sectional, view)
-        planar = solve(
-            plugin,
-            "BALRootPlanar",
-            [soil_map, anchor, 1.0, 4, 3, None, None, 5.0, False],
-        )
-        results["root planar"] = outcome(planar, view)
-        if planar.values(0):
-            organic = solve(
-                plugin,
-                "BALRootOM",
-                [soil_map, planar.values(0), False, None, None],
-            )
-            results["root organic matter"] = outcome(organic, view)
-
-        unit_length = map_unit(soil_map)
-        tree_solved = solve(
-            plugin,
-            "BALtree2d",
-            [[view.plane(size / 2.0, size)], [10.0 * unit_length], [3], [35.0], [95.0]],
-        )
-        tree_info = first(tree_solved, 4)
-        if tree_info is not None:
-            tree_root = solve(plugin, "BALtreeRoot2d", [tree_info, soil_map])
-            results["tree root 2d"] = outcome(tree_root, view)
-
-    cube = make_cube(view)
-    map_3d_result = solve(plugin, "BALSoilMap3d", [view.plane(), cube, 80])
-    map_3d = first(map_3d_result, 0)
-    results["soil map 3d"] = outcome(map_3d_result, view)
-    if map_3d is not None:
-        tree_solved = solve(
-            plugin,
+    map3d = step("soil map 3D", "BALSoilMap3d", [view.plane(), mesh, 80])
+    soil_map3d = first(map3d)
+    if soil_map3d is not None:
+        solved = step(
+            "tree 3D composer on the map",
             "BALtree3dComposer",
             [view.plane(0.6, 0.7, 0.8), scale, 1.0, 50.0, 35.0, 6, 29, False, 0, "bal-probe"],
         )
-        tree = first(tree_solved, 0)
+        tree = first(solved)
         if tree is not None:
-            tree_wrapper_type = plugin.find_type("Tree3DWrapper")
+            wrapper_type = plugin.find_type("Tree3DWrapper")
             wrapper = harness.System.Activator.CreateInstance(
-                tree_wrapper_type,
+                wrapper_type,
                 harness.System.Array[harness.System.Object]([tree]),
             )
-            rendered = solve(plugin, "BALtree3dRenderer", [[wrapper], "bal-probe"])
+            rendered = step(
+                "tree 3D renderer on the map",
+                "BALtree3dRenderer",
+                [[wrapper], "bal-probe"],
+            )
             tree_info = first(rendered, 3)
             if tree_info is not None:
-                tree_root = solve(
-                    plugin,
-                    "BALtreeRoot3d",
-                    [[tree_info], map_3d, False, 1.0],
+                component = harness.System.Activator.CreateInstance(
+                    plugin.find_type("BALtreeRoot3d")
                 )
-                results["tree root 3d with map"] = outcome(tree_root, view)
-
-    tree_solved = solve(
-        plugin,
-        "BALtree3dComposer",
-        [view.plane(), scale, 1.0, 50.0, 35.0, 2, 29, False, 0, "bal-probe"],
-    )
-    tree = first(tree_solved, 0)
-    if tree is not None:
-        tree_wrapper_type = plugin.find_type("Tree3DWrapper")
-        wrapper = harness.System.Activator.CreateInstance(
-            tree_wrapper_type,
-            harness.System.Array[harness.System.Object]([tree]),
-        )
-        rendered = solve(plugin, "BALtree3dRenderer", [[wrapper], "bal-probe"])
-        trunks = rendered.values(0)
-        branches = rendered.values(1) + rendered.values(2)
-        if branches:
-            canopy = solve(
-                plugin,
-                "BALtreeEnergyCanopy",
-                [trunks, [0.2 * scale], branches],
-            )
-            results["tree energy canopy"] = outcome(canopy, view)
+                step(
+                    "tree root 3D with map",
+                    component,
+                    [[tree_info], soil_map3d, False, 1.0],
+                )
     return results
 
 
@@ -326,51 +449,66 @@ def mesh_boxes_only(result):
     return reduced
 
 
+def comparison_rule(label, view_name):
+    """Return how the test compares a result of a view with the result of the view "1"."""
+    if label.startswith("tree 2D for "):
+        # Tree 2D takes the noise of its branch angles from a hash of its inputs, and the inputs
+        # have the position and the size of the tree. This is by design.
+        return "skip"
+    if label.startswith("energy canopy") and (
+        view_name in ("turned", "vertical") or label.endswith("trunk radius 1.0")
+    ):
+        # The component makes the hull of the branches and its union with the trunk in the
+        # model axes. A rotation can change the triangles of the mesh, and so can a trunk that
+        # is as wide as the hull. The shape must stay the same: compare the box of each mesh.
+        return "mesh boxes"
+    return "all"
+
+
 def compare_chains(gsp, plugin):
-    outputs = {view.name: run_chain(plugin, view) for view in VIEWS}
+    """Fail if a result of a view does not agree with the view "1" by the rule of its label."""
+    outputs = {view.name: run_chain(plugin, view) for view in CHAIN_VIEWS}
     reference = outputs["1"]
-    expected_labels = (
-        "general soil stage 1",
-        "general soil stage 4",
-        "urban soil",
-        "soil map 2d unit length",
-        "root sectional",
-        "root planar",
-        "root organic matter",
-        "tree root 2d",
-        "soil map 3d",
-        "tree root 3d with map",
-        "tree energy canopy",
-    )
-    for view in VIEWS[1:]:
-        for label in expected_labels:
-            gsp.expect(
-                label in reference,
-                f"reference view 1 has no {label} result; available labels are "
-                f"{tuple(reference)!r}",
-            )
-            gsp.expect(
-                label in outputs[view.name],
-                f"view {view.name} has no {label} result; available labels are "
-                f"{tuple(outputs[view.name])!r}",
-            )
-            if label not in reference or label not in outputs[view.name]:
+    differences = []
+    if len(reference) != 102:
+        differences.append(f"view 1 has {len(reference)} labels; expected 102")
+
+    for label, expected in reference.items():
+        if isinstance(expected, dict) and expected["errors"]:
+            differences.append(f"{label} in view 1: errors {expected['errors']!r}")
+
+    for view in CHAIN_VIEWS[1:]:
+        actual_results = outputs[view.name]
+        for label, expected in reference.items():
+            if label not in actual_results:
+                differences.append(f"{label} in view {view.name}: missing label")
                 continue
-            actual = outputs[view.name][label]
-            expected = reference[label]
-            if label == "tree energy canopy" and view.name in ("turned", "vertical"):
-                # The branch hull and the union are made in the model axes. A rotation can
-                # change their triangles. It must not change their shape: compare the box.
+            actual = actual_results[label]
+            if isinstance(actual, dict) and actual["errors"]:
+                differences.append(f"{label} in view {view.name}: errors {actual['errors']!r}")
+
+            rule = comparison_rule(label, view.name)
+            if rule == "skip":
+                continue
+            if rule == "mesh boxes":
                 actual = mesh_boxes_only(actual)
-                expected = mesh_boxes_only(expected)
-            if isinstance(actual, dict):
-                expect_same(gsp, actual, expected, label, view.name)
-                gsp.expect_equal(
-                    actual["errors"], (),
-                    f"{label} in view {view.name} errors are {actual['errors']!r}",
-                )
+                expected_value = mesh_boxes_only(expected)
             else:
-                gsp.expect_equal(actual, expected, f"{label} in view {view.name}")
+                expected_value = expected
+            detail = difference(actual, expected_value)
+            if detail is not None:
+                differences.append(f"{label} in view {view.name}: {detail}")
+
+        for label, actual in actual_results.items():
+            if label not in reference:
+                if isinstance(actual, dict) and actual["errors"]:
+                    differences.append(f"{label} in view {view.name}: errors {actual['errors']!r}")
+                differences.append(f"{label} in view {view.name}: extra label")
+
+    gsp.expect(
+        not differences,
+        f"{len(differences)} differences; first 12:\n" + "\n".join(differences[:12]),
+    )
 
 
 def polygon_key(curve, view):
@@ -604,7 +742,7 @@ def check_rhizome(gsp, plugin):
 
 def register(report, plugin, gsp):
     report.run(
-        "soil, root, and canopy outputs keep their similarity results",
+        "soil, root, tree and canopy outputs keep their results in ten placements",
         lambda: compare_chains(gsp, plugin),
     )
     report.run("Urban Soil stones reach the target area", lambda: check_stones(gsp, plugin))
